@@ -3524,7 +3524,11 @@ let fmBlocked = 0, fmWarned = false;
 async function fetchJson(url) {
     if (/finmindtrade/.test(url) && fmBlocked > Date.now()) throw new Error('已達 FinMind 查詢上限，稍後再試');
     let r;
-    try { r = await fetch(url, { cache: 'no-store' }); } catch { throw new Error('無法連線（網路中斷或被網站阻擋）'); }
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tm = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+    try { r = await fetch(url, { cache: 'no-store', signal: ac?.signal }); }
+    catch (e) { throw new Error(e?.name === 'AbortError' ? '連線逾時（超過 15 秒沒回應）' : '無法連線（網路中斷或被網站阻擋）'); }
+    finally { clearTimeout(tm); }
     if (!r.ok) throw new Error(`伺服器回應 ${r.status}`);
     let j; try { j = await r.json(); } catch { throw new Error('回傳的資料格式不正確'); }
     if (/finmindtrade/.test(url) && (j?.status === 402 || /upper limit|limit|上限/i.test(j?.msg || ''))) {
@@ -3538,7 +3542,10 @@ async function fromFinMind(s) {
     const u = new URL('https:\/\/api.finmindtrade.com/api/v4/data');
     u.searchParams.set('dataset', s.market === 'US' ? 'USStockPrice' : 'TaiwanStockPrice');
     u.searchParams.set('data_id', s.symbol);
-    u.searchParams.set('start_date', fmtD(addDays(today0(), -760)));
+    /* 已有一年以上的歷史時只補抓最近 20 天，資料量少很多 */
+    const oldC = prices[keyOf(s)]?.c || [];
+    const inc = oldC.length > 240 && Date.now() - (prices[keyOf(s)].at || 0) < 30 * DAY;
+    u.searchParams.set('start_date', inc ? fmtD(addDays(new Date(oldC[oldC.length - 1].d), -20)) : fmtD(addDays(today0(), -760)));
     if (db.settings.token) u.searchParams.set('token', db.settings.token);
     const j = await fetchJson(u.toString());
     if (j.status && j.status !== 200) throw new Error(j.msg || `狀態 ${j.status}`);
@@ -3565,6 +3572,12 @@ async function fromYahoo(s) {
     }
     throw lastErr || new Error('查無資料');
 }
+const extraQ = [];
+async function fetchExtras(s) {
+    try { await fetchDividends(s); } catch { /* 配息資料抓不到時不影響股價 */ }
+    try { await fetchPER(s); } catch { /* 本益比資料抓不到時改用其他方法 */ }
+    try { await fetchFund(s); } catch { /* 時事資料抓不到時不影響股價 */ }
+}
 async function fetchStock(s) {
     const errs = [];
     for (const [name, fn] of [['FinMind', fromFinMind], ['Yahoo', fromYahoo]]) {
@@ -3577,9 +3590,8 @@ async function fetchStock(s) {
             const merged = old && old.c.length && old.c[0].d < dedup[0].d ? [...old.c.filter((x) => x.d < dedup[0].d), ...dedup] : dedup;
             prices[keyOf(s)] = { at: Date.now(), src: name, c: merged };
             delete fetchErr[keyOf(s)];
-            try { await fetchDividends(s); } catch { /* 配息資料抓不到時不影響股價 */ }
-            try { await fetchPER(s); } catch { /* 本益比資料抓不到時改用其他方法 */ }
-            try { await fetchFund(s); } catch { /* 時事資料抓不到時不影響股價 */ }
+            /* 配息、本益比、籌碼等補充資料改到背景抓，先讓股價顯示出來 */
+            extraQ.push(s);
             return true;
         } catch (e) { errs.push(`${name}：${e.message}`); }
     }
@@ -3596,10 +3608,14 @@ async function refreshPrices(list, { silent = false } = {}) {
     const worker = async () => { while (queue.length) { const s = queue.shift(); const ok = await fetchStock(s); if (!ok) refresh.errors++; refresh.done++; renderPricePill(); } };
     await Promise.all([worker(), worker(), worker()]);
     refresh.busy = false; refresh.last = Date.now();
-    try { await fetchExDiv(true); } catch { /* 預告表抓不到不影響股價 */ }
-    try { await fetchMacro(Date.now() - (macro.at || 0) > 3600e3); } catch { /* 美股與大盤資料抓不到不影響股價 */ }
-    try { await fetchEtfNav(true); } catch { /* ETF 淨值抓不到不影響股價 */ }
-    savePrices(); analysisCache.clear(); ensureAuto(); renderAll(); checkNotify();
+    /* 股價一抓完就先顯示，不等其他資料 */
+    savePrices(); analysisCache.clear(); ensureAuto(); renderAll();
+    const extras = [...new Map(extraQ.splice(0).map((x) => [keyOf(x), x])).values()];
+    const ew = async () => { while (extras.length) await fetchExtras(extras.shift()); };
+    Promise.allSettled([
+        ew(), ew(),
+        fetchExDiv(true), fetchMacro(Date.now() - (macro.at || 0) > 3600e3), fetchEtfNav(true),
+    ]).then(() => { analysisCache.clear(); factCache.clear(); renderAll(); checkNotify(); });
     const okN = list.length - refresh.errors;
     if (refresh.errors && !okN) toast(`股價更新失敗：${fetchErr[keyOf(list[0])] || '無法連線'}。可到「K 線分析」匯入 CSV，或在股票設定裡手動輸入現價`, 'warning');
     else if (refresh.errors) toast(`已更新 ${okN} 檔，${refresh.errors} 檔抓不到股價`, 'warning');
@@ -5212,7 +5228,7 @@ function macroStripHtml() {
     const items = ['SOX', 'IXIC', 'GSPC', 'TSM', 'TNX'].map(idxState).filter(Boolean);
     const M = marketCtx();
     if (!items.length && !M.spot && !M.fut) return '';
-    const chip = (st) => `<span class="mx-chip"><small>${esc(st.name)}</small><b>${st.bond ? nf(st.c, 2) + '%' : nf(st.c, st.c >= 1000 ? 0 : 2)}</b><em class="${st.bond ? '' : upCls(st.chg)}">${st.bond ? `${st.chg > 0 ? '+' : ''}${nf(st.chg, 0)}bp` : pct(st.chg, 2)}</em><i class="mx-tr ${st.bond ? (st.lean > 0 ? 'is-down' : st.lean < 0 ? 'is-up' : 'is-flat') : st.lean > 0 ? 'is-up' : st.lean < 0 ? 'is-down' : 'is-flat'}">${st.lean > 0 ? (st.bond ? '走高' : '偏多') : st.lean < 0 ? (st.bond ? '走低' : '偏空') : '整理'}</i></span>`;
+    const chip = (st) => `<span class="mx-chip"><small>${esc(st.name)}</small><b>${st.bond ? nf(st.c, 2) + '%' : nf(st.c, st.c >= 1000 ? 0 : 2)}</b><em class="${st.bond ? '' : upCls(st.chg)}">${st.bond ? `${st.chg > 0 ? '+' : ''}${nf(st.chg, 0)}bp` : pct(st.chg, 2)}</em><i class="mx-tr ${st.bond ? (st.lean > 0 ? 'is-down' : st.lean < 0 ? 'is-up' : 'is-flat') : st.lean > 0 ? 'is-up' : st.lean < 0 ? 'is-down' : 'is-flat'}">${st.lean > 0 ? (st.bond ? '殖利率走高' : '趨勢偏多') : st.lean < 0 ? (st.bond ? '殖利率走低' : '趨勢偏空') : '趨勢盤整'}</i></span>`;
     const d = items.length ? items.map((x) => x.d).sort().pop() : '';
     return `<div class="mx-strip"><span class="mx-ttl">${d ? `美股 ${md(parseD(d))}` : '大盤'}</span><div class="mx-row">${items.map(chip).join('')}
         ${M.spot ? `<span class="mx-chip"><small>外資現貨</small><b class="${upCls(M.spot.f1)}">${M.spot.f1 >= 0 ? '+' : ''}${nf(M.spot.f1 / 1e8, 0)} 億</b><em>5 日 ${M.spot.f5 >= 0 ? '+' : ''}${nf(M.spot.f5 / 1e8, 0)}</em></span>` : ''}
@@ -7189,7 +7205,7 @@ setInterval(() => renderPricePill(), 60 * 1000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612091631';
+<script>window.SC_BUILD = '202612100624';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

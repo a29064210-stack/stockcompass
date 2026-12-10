@@ -3682,6 +3682,8 @@ async function fetchStock(s) {
         try {
             const c = await fn(s);
             if (!c.length) throw new Error('查無資料');
+            /* Yahoo 的日線在盤中會含今天還沒收完的 K 棒：標成暫代，之後由正式資料取代 */
+            if (name === 'Yahoo' && s.market === 'TW') { const td = fmtD(twNow()); const t = twNow(); if (t.getHours() * 60 + t.getMinutes() < 900) c.forEach((x) => { if (x.d >= td) x.lv = 1; }); }
             const dedup = [...new Map(c.map((x) => [x.d, x])).values()].sort((a, b) => a.d.localeCompare(b.d));
             const old = prices[keyOf(s)];
             /* 保留舊資料裡比新資料更早的日期（例如先前匯入的 CSV） */
@@ -3707,7 +3709,8 @@ async function refreshPrices(list, { silent = false } = {}) {
     renderPricePill(); renderRefreshButtons();
     const queue = [...list];
     const worker = async () => { while (queue.length) { const s = queue.shift(); const ok = await fetchStock(s); if (!ok) refresh.errors++; refresh.done++; renderPricePill(); } };
-    await Promise.all([worker(), worker(), worker()]);
+    /* FinMind 另有同時 3 個的限制；開到 8 個是讓 FinMind 抓不到、改請 Google 代抓時能同時進行 */
+    await Promise.all(Array.from({ length: Math.min(8, list.length) }, worker));
     refresh.busy = false; refresh.last = Date.now();
     /* 股價一抓完就先顯示，不等其他資料 */
     savePrices(); analysisCache.clear(); ensureAuto(); renderAll();
@@ -7463,7 +7466,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100920';
+<script>window.SC_BUILD = '202612100928';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

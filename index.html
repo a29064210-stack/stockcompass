@@ -3812,10 +3812,10 @@ async function fromYahoo(s) {
     throw lastErr || new Error('查無資料');
 }
 const extraQ = [];
-async function fetchExtras(s) {
+async function fetchExtras(s, manual = false) {
     try { await fetchDividends(s); } catch { /* 配息資料抓不到時不影響股價 */ }
     try { await fetchPER(s); } catch { /* 本益比資料抓不到時改用其他方法 */ }
-    try { await fetchFund(s); } catch { /* 時事資料抓不到時不影響股價 */ }
+    try { await fetchFund(s, false, manual); } catch { /* 時事資料抓不到時不影響股價 */ }
 }
 async function fetchStock(s) {
     const errs = [];
@@ -3856,7 +3856,7 @@ async function refreshPrices(list, { silent = false } = {}) {
     /* 股價一抓完就先顯示，不等其他資料 */
     savePrices(); analysisCache.clear(); ensureAuto(); renderAll();
     const extras = [...new Map(extraQ.splice(0).map((x) => [keyOf(x), x])).values()];
-    const ew = async () => { while (extras.length) await fetchExtras(extras.shift()); };
+    const ew = async () => { while (extras.length) await fetchExtras(extras.shift(), !silent); };
     Promise.allSettled([
         ew(), ew(),
         fetchExDiv(true), fetchMacro(Date.now() - (macro.at || 0) > 3600e3), fetchEtfNav(true),
@@ -5061,22 +5061,22 @@ async function finmind(dataset, id, start, end) {
     return Array.isArray(j.data) ? j.data : [];
 }
 const fundInflight = new Map();
-function fetchFund(s, force = false) {
+function fetchFund(s, force = false, manual = false) {
     /* 同一檔同時被要求兩次（例如背景更新和打開詳細頁）時共用同一次抓取 */
     const k = keyOf(s); if (fundInflight.has(k)) return fundInflight.get(k);
-    const p = fetchFund0(s, force).finally(() => fundInflight.delete(k));
+    const p = fetchFund0(s, force, manual).finally(() => fundInflight.delete(k));
     fundInflight.set(k, p); return p;
 }
-/* 法人資料還沒有最近交易日（收盤後約 15:00～16:00 才公布）：距上次抓超過 30 分鐘就可以再抓 */
-function instBehind(s) {
+/* 法人資料還沒有最近交易日（FinMind 通常傍晚後才有）：自動補抓距上次 10 分鐘以上；手動按更新只要隔 1 分鐘 */
+function instBehind(s, gap = 10 * 60e3) {
     const f = fundData[keyOf(s)]; if (!f || s.market !== 'TW') return false;
     const last = f.inst && f.inst.length ? f.inst[f.inst.length - 1].d : '';
-    return !!last && last < twExpected() && Date.now() - (f.at || 0) > 30 * 60e3;
+    return !!last && last < twExpected() && Date.now() - (f.at || 0) > gap;
 }
-async function fetchFund0(s, force = false) {
+async function fetchFund0(s, force = false, manual = false) {
     if (s.market !== 'TW') return;
     const k = keyOf(s); const old = fundData[k];
-    if (!force && old && Date.now() - old.at < 12 * 3600e3 && (isEtf(s) || 'margin' in old) && !instBehind(s)) return; /* 舊版資料沒有融資融券時補抓一次 */
+    if (!force && old && Date.now() - old.at < 12 * 3600e3 && (isEtf(s) || 'margin' in old) && !instBehind(s, manual ? 60e3 : 10 * 60e3)) return; /* 舊版資料沒有融資融券時補抓一次 */
     const out = { at: Date.now(), rev: old?.rev || [], inst: old?.inst || [], hold: old?.hold || [], margin: old?.margin || [], news: old?.news || [], err: [] };
     const t = today0();
     /* 五種資料同時抓，不用一個等一個 */
@@ -7653,7 +7653,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101536';
+<script>window.SC_BUILD = '202612101542';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

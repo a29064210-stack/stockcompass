@@ -2065,6 +2065,49 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .ds-err li > span{display: flex; flex-direction: column; min-width: 0;}
 .ds-err small{font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 .ds-panel .panel-header .is-warn{color: var(--warning, #d97706); font-weight: 600;}
+/* 存股計畫（整理版） */
+.plan-panel .pl-chips{gap: 8px; flex-wrap: wrap; justify-content: flex-end;}
+.plan-panel .pl-cfg{display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; padding: 14px 16px; margin-bottom: 14px; border-radius: var(--radius-md); background: var(--bg-sub); border: 1px solid var(--border-subtle);}
+.plan-panel .pl-f{display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0;}
+.plan-panel .pl-f > span{font-size: 12px; font-weight: 700; color: var(--text-secondary); white-space: nowrap;}
+.plan-panel .pl-cfg .input-unit, .plan-panel .pl-cfg .form-select, .plan-panel .pl-cfg .form-input{width: 100%; min-width: 0;}
+.plan-panel .pl-row{display: block; padding: 14px 16px;}
+.plan-panel .pl-head{display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center;}
+.plan-panel .pl-top{gap: 8px; min-width: 0;}
+.plan-panel .pl-act{display: flex; flex-direction: row; gap: 2px; align-items: center;}
+.plan-panel .pl-ib{width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer;}
+.plan-panel .pl-ib:hover:not(:disabled){background: var(--bg-card); color: var(--text-primary);}
+.plan-panel .pl-ib.is-del:hover{color: var(--danger, #ef4444);}
+.plan-panel .pl-ib:disabled{opacity: .3; cursor: default;}
+.plan-panel .pl-main{padding-left: 40px;}
+.plan-panel .pl-meta{margin-top: 2px; font-size: 12.5px; color: var(--text-muted);}
+.plan-panel .pl-goal{display: grid; grid-template-columns: 130px minmax(0, 420px); gap: 12px; margin: 12px 0 10px; font-size: inherit;}
+.plan-panel .pl-goal .pl-ratio{width: 100%;}
+.plan-panel .pl-goal-in{display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px;}
+.plan-panel .pl-goal-in .form-select, .plan-panel .pl-goal-in .input-unit{width: 100%; min-width: 0;}
+.plan-panel .pl-prog{grid-template-columns: minmax(80px, 1fr) auto; row-gap: 4px;}
+.plan-panel .pl-prog .wr-muted{grid-column: 1 / -1;}
+.plan-panel .pl-add{padding-top: 12px; border-top: 1px dashed var(--border-color);}
+@media (max-width: 760px){
+    .plan-panel .panel-header{flex-wrap: wrap;}
+    .plan-panel .pl-chips{justify-content: flex-start; width: 100%;}
+    .plan-panel .pl-cfg{grid-template-columns: 1fr 1fr; padding: 12px; gap: 10px 12px;}
+    .plan-panel .pl-row{padding: 12px;}
+    .plan-panel .pl-main{padding-left: 0;}
+    .plan-panel .pl-goal{grid-template-columns: 1fr; gap: 10px;}
+    .plan-panel .pl-goal .pl-ratio{width: 50%;}
+    .plan-panel .pl-add .form-select{flex: 1 1 100%; min-width: 0;}
+}
+@media (max-width: 760px){
+    .plan-panel .pl-head .pl-act{grid-column: auto; align-self: start;}
+    .plan-panel .pl-head{align-items: start;}
+    .plan-panel .pl-head .pl-no{margin-top: 1px;}
+    .plan-panel .pl-chips .pl-month, .plan-panel .pl-chips .pl-ratio-sum{font-size: 11.5px;}
+}
+@media (max-width: 760px){
+    .pl-sum{grid-template-columns: minmax(0, 1fr) auto !important; gap: 6px 10px;}
+    .pl-sum > span:not(.pl-sum-bar){grid-column: 1 / -1;}
+}
 
 .wr-app .brand-title{display: block;}
 
@@ -5739,15 +5782,15 @@ function planEditorHtml() {
     const rowsH = items.map((x, i) => {
         const [lv, st] = planStatus(x); const mk = x.s.market;
         return `<li class="pl-row${x.done ? ' is-done' : ''}${x.share > 0 ? ' is-cur' : ''}${!(x.it.ratio > 0) && !x.done && !x.share ? ' is-bench' : ''}">
-            <div class="pl-no">${i + 1}</div>
+            <div class="pl-head"><div class="pl-no">${x.done ? '✓' : i + 1}</div>
+                <div class="pl-top">${symHtml(x.s)}<span class="wr-pill is-${lv}">${st}</span></div>
+                <div class="pl-act"><button type="button" class="pl-ib" data-action="plan-up" data-id="${i}" ${i ? '' : 'disabled'} title="往前" aria-label="往前"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg></button><button type="button" class="pl-ib" data-action="plan-down" data-id="${i}" ${i < items.length - 1 ? '' : 'disabled'} title="往後" aria-label="往後"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><button type="button" class="pl-ib is-del" data-action="plan-del" data-id="${i}" title="從計畫移除" aria-label="從計畫移除"><svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>
             <div class="pl-main">
-                <div class="pl-top">${symHtml(x.s)}<span class="wr-pill is-${lv}">${st}</span>${x.price ? `<span class="wr-muted">現價 ${px(x.price, mk)}${x.dps ? `・每股年配 ${nf(x.dps, 2)} 元` : ''}</span>` : ''}</div>
+                ${x.price ? `<div class="pl-meta">現價 ${px(x.price, mk)}${x.dps ? `・每股年配 ${nf(x.dps, 2)} 元` : ''}</div>` : ''}
                 <div class="pl-goal">
-                    <span>每月分配</span><div class="input-unit pl-ratio"><input type="number" class="form-input" min="0" max="100" step="5" value="${x.it.ratio || ''}" placeholder="候補" data-change="plan-ratio" data-i="${i}" aria-label="每月分配比例"><small>%</small></div>
-                    <span>，買到</span>
-                    <select class="form-select" data-change="plan-type" data-i="${i}" aria-label="目標類型">${Object.entries(PLAN_TYPES).map(([k, v]) => `<option value="${k}"${x.it.type === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select>
-                    <div class="input-unit"><input type="number" class="form-input" min="0" step="${PLAN_TYPES[x.it.type].step}" value="${x.goal || ''}" data-change="plan-goal" data-i="${i}" aria-label="目標值"><small>${PLAN_TYPES[x.it.type].unit}</small></div>
-                    <span class="wr-muted">就停買</span>
+                    <label class="pl-f"><span>每月分配</span><div class="input-unit pl-ratio"><input type="number" class="form-input" min="0" max="100" step="5" value="${x.it.ratio || ''}" placeholder="候補" data-change="plan-ratio" data-i="${i}" aria-label="每月分配比例"><small>%</small></div></label>
+                    <label class="pl-f pl-f-goal"><span>買到就停買</span><div class="pl-goal-in"><select class="form-select" data-change="plan-type" data-i="${i}" aria-label="目標類型">${Object.entries(PLAN_TYPES).map(([k, v]) => `<option value="${k}"${x.it.type === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select>
+                    <div class="input-unit"><input type="number" class="form-input" min="0" step="${PLAN_TYPES[x.it.type].step}" value="${x.goal || ''}" data-change="plan-goal" data-i="${i}" aria-label="目標值"><small>${PLAN_TYPES[x.it.type].unit}</small></div></div></label>
                 </div>
                 <div class="pl-prog"><span class="pl-track"><span class="pl-fill${x.done ? ' is-done' : ''}" data-w="${(x.prog * 100).toFixed(1)}"></span></span>
                     <b>${nf(x.prog * 100, 0)}%</b><span class="wr-muted">目前 ${fmtGoal(x.it.type, x.cur)}／目標 ${fmtGoal(x.it.type, x.goal)}${x.need ? `・還差約 ${money(x.need)} 元` : ''}</span></div>
@@ -5761,22 +5804,19 @@ function planEditorHtml() {
                     : !x.done && x.start && !x.spent && !(x.share > 0) ? `<div class="pl-buy is-wait"><span class="wr-muted">${x.it.ratio > 0 ? '' : '候補：'}前面的股票達標後自動遞補，預估約 ${monthsText(x.start)}後開始買${x.eta ? `、約 ${monthsText(x.eta)}後達成` : ''}</span>${planPriceHint(x)}</div>`
                     : !x.done && !x.why && !(x.it.ratio > 0) ? '<div class="pl-buy is-wait"><span class="wr-muted">候補：有股票達標後會自動遞補上去</span></div>' : ''}
             </div>
-            <div class="pl-act"><button type="button" class="mini-tool-btn icon-only btn-xs" data-action="plan-up" data-id="${i}" ${i ? '' : 'disabled'} title="往前" aria-label="往前"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg></button>
-                <button type="button" class="mini-tool-btn icon-only btn-xs" data-action="plan-down" data-id="${i}" ${i < items.length - 1 ? '' : 'disabled'} title="往後" aria-label="往後"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
-                <button type="button" class="col-del-btn" data-action="plan-del" data-id="${i}" title="從計畫移除" aria-label="從計畫移除"><svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
         </li>`;
     }).join('');
     const sumDiv = sum(items.filter((x) => x.dps), (x) => x.r.pos.shares * x.dps);
     const goalDiv = sum(items.filter((x) => x.it.type === 'div'), (x) => x.goal);
     const ratioMsg = !items.length ? '' : !rs ? '<span class="pl-ratio-sum is-warn">還沒填分配比例</span>' : Math.abs(rs - 100) < 0.01 ? '<span class="pl-ratio-sum is-ok">比例合計 100%</span>' : `<span class="pl-ratio-sum is-warn">比例合計 ${nf(rs, 0)}%，會依比例換算成 100%</span>`;
     return `<div class="panel-card plan-panel" id="plan-panel"><div class="panel-header"><span class="panel-title">存股計畫 ${acctTag(ACCT)}</span>
-        <div class="panel-actions plan-cfg">${items.length && (C.budget || C.yearly) ? `<span class="pl-month${C.monthDone ? ' is-ok' : ''}">${monthText(C)}</span>` : ''}${ratioMsg}
-            <label>每月投入<div class="input-unit"><input type="number" class="form-input" min="0" step="1000" value="${P.monthly || ''}" placeholder="例如 20000" data-change="plan-monthly"><small>元</small></div></label>
-            <label>每年加碼<div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.yearly || ''}" placeholder="例如年終" data-change="plan-yearly"><small>元</small></div></label>
-            ${P.yearly ? `<label>加碼月份<select class="form-select" data-change="plan-ymonth" aria-label="年度加碼的月份">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${P.ymonth === i + 1 ? ' selected' : ''}>${i + 1} 月</option>`).join('')}</select></label>` : ''}
-            <label>沒買完的錢<select class="form-select" data-change="plan-carry"><option value="0"${P.carry ? '' : ' selected'}>不累加</option><option value="1"${P.carry ? ' selected' : ''}>累加到下個月</option></select></label>
-            ${P.carry ? `<label>從<input type="month" class="form-input pl-start" value="${P.start || fmtD(today0()).slice(0, 7)}" data-change="plan-start" aria-label="開始累計的月份">開始累計</label>` : ''}
-        </div></div>
+        <div class="panel-actions pl-chips">${items.length && (C.budget || C.yearly) ? `<span class="pl-month${C.monthDone ? ' is-ok' : ''}">${monthText(C)}</span>` : ''}${ratioMsg}</div></div>
+        <div class="pl-cfg"><label class="pl-f"><span>每月投入</span><div class="input-unit"><input type="number" class="form-input" min="0" step="1000" value="${P.monthly || ''}" placeholder="例如 20000" data-change="plan-monthly"><small>元</small></div></label>
+            <label class="pl-f"><span>每年加碼</span><div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.yearly || ''}" placeholder="例如年終" data-change="plan-yearly"><small>元</small></div></label>
+            ${P.yearly ? `<label class="pl-f"><span>加碼月份</span><select class="form-select" data-change="plan-ymonth" aria-label="年度加碼的月份">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${P.ymonth === i + 1 ? ' selected' : ''}>${i + 1} 月</option>`).join('')}</select></label>` : ''}
+            <label class="pl-f"><span>沒買完的錢</span><select class="form-select" data-change="plan-carry"><option value="0"${P.carry ? '' : ' selected'}>不累加</option><option value="1"${P.carry ? ' selected' : ''}>累加到下個月</option></select></label>
+            ${P.carry ? `<label class="pl-f"><span>從哪個月開始累計</span><input type="month" class="form-input pl-start" value="${P.start || fmtD(today0()).slice(0, 7)}" data-change="plan-start" aria-label="開始累計的月份"></label>` : ''}
+        </div>
         ${items.length ? `${goalDiv ? `<div class="pl-sum"><span>計畫內持股每年約可領 <b>${money(sumDiv)}</b> 元股利</span><span>年領股利目標合計 <b>${money(goalDiv)}</b> 元</span><span class="pl-sum-bar"><span data-w="${Math.min(100, sumDiv / goalDiv * 100).toFixed(1)}"></span></span><b>${nf(Math.min(100, sumDiv / goalDiv * 100), 0)}%</b></div>` : ''}
             <ol class="pl-list">${rowsH}</ol>` : `<p class="wr-empty-mini">「${esc(acctName(ACCT))}」還沒有存股計畫。從下面選股票加入，填「每月分配幾 %」和「買到多少就停買」；比例留空的股票是候補，有股票達標時會自動遞補上去。</p>`}
         <div class="pl-add">${opts ? `<select class="form-select" id="plan-add-sel" aria-label="選擇要加入計畫的股票">${opts}</select><button type="button" class="mini-tool-btn" data-action="plan-add">加入計畫</button>` : '<span class="wr-muted">所有股票都已在計畫中。</span>'}
@@ -7480,7 +7520,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100939';
+<script>window.SC_BUILD = '202612100958';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

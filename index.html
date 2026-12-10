@@ -2183,6 +2183,15 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .zb-cap .is-up{color: var(--up);} .zb-cap .is-down{color: var(--down);}
 .zb-in{margin-left: 4px; padding: 1px 8px; border-radius: 999px; color: var(--text-primary);}
 .zb-in.z-stop, .zb-in.z-buy, .zb-in.z-hold, .zb-in.z-hit{opacity: 1;}
+/* 投資總覽的目標價進度：用同樣的區間帶 */
+.zb.is-compact{margin: 0;}
+.zb.is-compact .zb-bar{height: 12px; border-radius: 4px;}
+.zb.is-compact .zb-seg:first-child{border-radius: 4px 0 0 4px;} .zb.is-compact .zb-seg:last-of-type{border-radius: 0 4px 4px 0;}
+.zb.is-compact .zb-now{top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px;}
+.zb.is-compact .zb-cost{width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;}
+.tp-mini-legend i.z-stop, .tp-mini-legend i.z-buy, .tp-mini-legend i.z-hold, .tp-mini-legend i.z-hit{width: 12px; height: 8px; border-radius: 2px;}
+.tp-mini-legend i.lg-now{width: 3px !important; height: 12px !important; border-radius: 1px; background: var(--text-primary);}
+.tp-mini-legend i.lg-cost{width: 7px !important; height: 7px !important; transform: rotate(45deg); border-radius: 0; background: var(--warning);}
 
 .wr-app .brand-title{display: block;}
 
@@ -6073,7 +6082,7 @@ function emptyHero(title, text, buttons) {
 const firstUseButtons = () => `<button type="button" class="primary-btn" data-action="new-stock">新增第一檔股票</button><button type="button" class="mini-tool-btn" data-action="load-sample">載入範例資料</button>`;
 
 /* 目標價卡片用的區間帶：分成停損區／便宜區／持有區／達標區，標出現價在哪一區、離目標與停損多遠 */
-function zoneBarHtml(s, price, avg) {
+function zoneBarHtml(s, price, avg, compact = false) {
     const T = tp(s); const t = T.target, b = T.buy, st = T.stop, mk = s.market;
     if (price == null || !(t || b || st)) return '';
     const vals = [price, t, b, st, avg > 0 ? avg : null].filter((v) => v != null && v > 0);
@@ -6088,9 +6097,9 @@ function zoneBarHtml(s, price, avg) {
     const cur = st && price <= st ? segs.find((z) => z.cls === 'z-stop') : b && price <= b ? segs.find((z) => z.cls === 'z-buy') : t && price >= t ? segs.find((z) => z.cls === 'z-hit') : segs.find((z) => z.cls === 'z-hold');
     const d = (v) => (v - price) / price * 100;
     const msg = st && price <= st ? `<b class="is-down">已跌破停損價</b>` : t && price >= t ? `<b class="is-up">已達目標價</b>` : t ? `距目標 <b class="is-up">${pct(d(t), 1)}</b>${st ? `・距停損 <b class="is-down">${pct(d(st), 1)}</b>` : ''}` : st ? `距停損 <b class="is-down">${pct(d(st), 1)}</b>` : '';
-    return `<div class="zb" aria-hidden="true"><div class="zb-bar">${segs.map((z) => `<span class="zb-seg ${z.cls}${z === cur ? ' is-cur' : ''}" style="left:${z.l.toFixed(2)}%;width:${z.w.toFixed(2)}%">${z.w > 17 ? `<i>${z.name}</i>` : ''}</span>`).join('')}
+    return `<div class="zb${compact ? ' is-compact' : ''}" aria-hidden="true"><div class="zb-bar">${segs.map((z) => `<span class="zb-seg ${z.cls}${z === cur ? ' is-cur' : ''}" style="left:${z.l.toFixed(2)}%;width:${z.w.toFixed(2)}%">${z.w > 17 && !compact ? `<i>${z.name}</i>` : ''}</span>`).join('')}
         ${avg > 0 ? `<span class="zb-cost" style="left:${pos(avg).toFixed(2)}%" title="成本 ${px(avg, mk)}"></span>` : ''}<span class="zb-now" style="left:${pos(price).toFixed(2)}%" title="現價 ${px(price, mk)}"></span></div>
-        <div class="zb-cap"><span>${cur ? `現價在<b class="zb-in ${cur.cls}">${cur.name}</b>` : ''}</span><span>${msg}</span></div></div>`;
+        ${compact ? '' : `<div class="zb-cap"><span>${cur ? `現價在<b class="zb-in ${cur.cls}">${cur.name}</b>` : ''}</span><span>${msg}</span></div>`}</div>`;
 }
 /* 目標價區間條 */
 function rangeHtml(s, price, avg, mini = false) {
@@ -6156,7 +6165,7 @@ function dataStatusHtml() {
         rows.push({ name: '大盤法人', d: sd ? ymd(sd) : '—', ok: !!sd && sd >= twExp, note: sd ? (sd >= twExp ? '已是最新' : '盤後約 15:00 公告，會自動補抓') : '還沒抓到' });
         const ids = tw.map((s) => fundData[keyOf(s)]?.inst || []).filter((a) => a.length).map((a) => a[a.length - 1].d);
         const idd = ids.length ? ids.reduce((a, b) => (a > b ? a : b)) : '';
-        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '收盤後約 15:00～16:00 公告，會自動補抓') : '還沒抓到' });
+        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '通常傍晚後才有當天資料，會自動補抓') : '還沒抓到' });
         rows.push({ name: '除息預告', d: exDiv.at ? `${md(new Date(exDiv.at))} ${hm(exDiv.at)}` : '—', ok: !!exDiv.at && Date.now() - exDiv.at < DAY, note: exDiv.at ? ago(exDiv.at) + '更新' : exDivErr === 'nosync' ? '要先設定雲端同步' : '還沒抓到' });
         if (tw.some(isEtf)) rows.push({ name: 'ETF 淨值', d: etfNav.at ? `${md(new Date(etfNav.at))} ${hm(etfNav.at)}` : '—', ok: !!etfNav.at && Date.now() - etfNav.at < DAY, note: etfNav.at ? ago(etfNav.at) + '更新' : '還沒抓到' });
     }
@@ -6292,9 +6301,9 @@ function targetMiniPanel(rows) {
     const list = rows.filter((r) => tp(r.s).target && r.price != null).map((r) => ({ r, d: (tp(r.s).target - r.price) / r.price * 100 })).sort((a, b) => a.d - b.d).slice(0, 7);
     return `<div class="panel-card" data-fold="tgp"><div class="panel-header"><span class="panel-title">目標價進度</span><button type="button" class="mini-tool-btn btn-xs" data-action="screen" data-id="target">查看全部</button></div>
         ${list.length ? `<div class="tp-mini">${list.map(({ r, d }) => `<div class="tp-mini-row" data-action="edit-stock" data-id="${r.s.id}" role="button" tabindex="0" title="點一下修改目標價">
-            <div>${symHtml(r.s)}<div class="wr-muted">現價 ${px(r.price, r.s.market)}</div></div>${rangeHtml(r.s, r.price, r.pos.avg, true) || '<span></span>'}
+            <div>${symHtml(r.s)}<div class="wr-muted">現價 ${px(r.price, r.s.market)}</div></div>${zoneBarHtml(r.s, r.price, r.pos.avg, true) || '<span></span>'}
             <div class="dv-val ${d <= 0 ? 'is-up' : ''}">${d <= 0 ? '已達目標' : `還差 ${nf(d, 1)}%`}<small>目標 ${px(tp(r.s).target, r.s.market)}</small></div></div>`).join('')}</div>
-            <div class="tp-mini-legend"><span><i style="background:var(--danger)"></i>停損</span><span><i style="background:var(--success)"></i>便宜</span><span><i style="background:var(--warning)"></i>成本</span><span><i style="background:var(--accent)"></i>目標</span><span><i style="background:var(--text-primary);width:7px;height:7px;border-radius:50%"></i>現價</span></div>`
+            <div class="tp-mini-legend"><span><i class="z-stop"></i>停損區</span><span><i class="z-buy"></i>便宜區</span><span><i class="z-hold"></i>持有區</span><span><i class="z-hit"></i>達標區</span><span><i class="lg-now"></i>現價</span><span><i class="lg-cost"></i>成本</span></div>`
             : `<p class="wr-empty-mini">還沒有目標價：按「更新股價」後系統會自動判定，也可以到「目標價」頁點股票卡片自己設定。</p>`}</div>`;
 }
 function holdingsPanel(rows, compact) {
@@ -7644,7 +7653,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101532';
+<script>window.SC_BUILD = '202612101536';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

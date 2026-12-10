@@ -1743,7 +1743,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .wr-table.m-cards tr.tx-row td.tx-m .tx-pill{font-size: 11px; padding: 0 7px;}
     .wr-table.m-cards tr.tx-row td.tx-m .acct-tag{margin: 0;}
     .wr-table.m-cards tr.tx-row td.tx-pl{grid-column: 2; grid-row: 2; text-align: right !important; font-size: 12px; font-weight: 600;}
-    .wr-table.m-cards tr.tx-row td.tx-pl:not(:empty)::after{content: " 實現"; font-weight: 500; color: var(--text-muted);}
+    .wr-table.m-cards tr.tx-row td.tx-pl:not(:empty)::after{content: " 已實現"; font-weight: 500; color: var(--text-muted);}
 }
 .wr-notes-fold{margin-top: 12px;}
 .wr-notes-fold summary{display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text-muted); padding: 4px 0;}
@@ -2052,6 +2052,19 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .tx-tools .form-input{grid-column: 1 / -1; grid-row: 2; width: 100%;}
     .tx-tools .mini-tool-btn{grid-column: 2; grid-row: 1; height: 100%;}
 }
+/* 資料日期一覽 */
+.ds-list{list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 20px;}
+.ds-list li{display: grid; grid-template-columns: 8px auto 1fr; align-items: baseline; column-gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border-color);}
+.ds-list li i{width: 8px; height: 8px; border-radius: 50%; background: var(--success, #10b981); align-self: center;}
+.ds-list li.is-warn i{background: var(--warning, #f59e0b);}
+.ds-list .ds-n{font-size: 13px; color: var(--text-secondary);}
+.ds-list b{font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums;}
+.ds-list small{grid-column: 2 / -1; font-size: 12px; color: var(--text-muted);}
+.ds-err{list-style: none; margin: 0 0 12px; padding: 0;}
+.ds-err li{display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warning, #f59e0b) 10%, transparent); margin-bottom: 6px;}
+.ds-err li > span{display: flex; flex-direction: column; min-width: 0;}
+.ds-err small{font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.ds-panel .panel-header .is-warn{color: var(--warning, #d97706); font-weight: 600;}
 
 .wr-app .brand-title{display: block;}
 
@@ -3272,13 +3285,13 @@ const isEtf = (s) => s.market === 'TW' && /^00/.test(s.symbol);
 let prices = (() => {
     try {
         const raw = JSON.parse(localStorage.getItem(PRICE_KEY) || '{}'); const out = {};
-        Object.entries(raw).forEach(([k, v]) => { if (v && Array.isArray(v.r)) out[k] = { at: v.at || 0, src: v.src || '', c: v.r.map((r) => ({ d: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] })) }; });
+        Object.entries(raw).forEach(([k, v]) => { if (v && Array.isArray(v.r)) out[k] = { at: v.at || 0, src: v.src || '', c: v.r.map((r) => (r[6] ? { d: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], lv: 1 } : { d: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] })) }; });
         return out;
     } catch { return {}; }
 })();
 function savePrices() {
     const pack = (max) => JSON.stringify(Object.fromEntries(Object.entries(prices).filter(([k]) => db.stocks.some((s) => keyOf(s) === k))
-        .map(([k, v]) => [k, { at: v.at, src: v.src, r: v.c.slice(-max).map((x) => [x.d, x.o, x.h, x.l, x.c, x.v]) }])));
+        .map(([k, v]) => [k, { at: v.at, src: v.src, r: v.c.slice(-max).map((x) => (x.lv ? [x.d, x.o, x.h, x.l, x.c, x.v, 1] : [x.d, x.o, x.h, x.l, x.c, x.v])) }])));
     for (const max of [800, 400, 200]) { try { localStorage.setItem(PRICE_KEY, pack(max)); return; } catch { /* 空間不足時改存較少天數 */ } }
 }
 const candlesOf = (s) => prices[keyOf(s)]?.c || null;
@@ -3535,7 +3548,14 @@ function analyze(c, mk) {
 /* ---------------- 股價抓取 ---------------- */
 const refresh = { busy: false, done: 0, total: 0, last: 0, errors: 0 };
 let fmBlocked = 0, fmWarned = false;
-async function fetchJson(url) {
+const jsonInflight = new Map();
+function fetchJson(url) {
+    /* 完全相同的請求正在進行中就共用結果，不重複發出（省 FinMind 額度） */
+    if (jsonInflight.has(url)) return jsonInflight.get(url);
+    const p = fetchJson0(url).finally(() => jsonInflight.delete(url));
+    jsonInflight.set(url, p); return p;
+}
+async function fetchJson0(url) {
     if (/finmindtrade/.test(url) && fmBlocked > Date.now()) throw new Error('已達 FinMind 查詢上限，稍後再試');
     let r;
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -3637,6 +3657,30 @@ async function refreshPrices(list, { silent = false } = {}) {
     if (refresh.errors && !okN) toast(`股價更新失敗：${fetchErr[keyOf(list[0])] || '無法連線'}。可到「K 線分析」匯入 CSV，或在股票設定裡手動輸入現價`, 'warning');
     else if (refresh.errors) toast(`已更新 ${okN} 檔，${refresh.errors} 檔抓不到股價`, 'warning');
     else if (!silent) toast(list.length === 1 ? `已更新 ${stockLabel(list[0])} 的股價` : `已更新 ${okN} 檔股價`, 'success');
+}
+/* 台股應該已經有正式收盤資料的最近交易日：平日 15:00 後是今天，否則往前推到上一個平日 */
+function twExpected() {
+    const t = twNow(); const m = t.getHours() * 60 + t.getMinutes();
+    if (!(t.getDay() >= 1 && t.getDay() <= 5 && m >= 900)) { do { t.setDate(t.getDate() - 1); } while (t.getDay() === 0 || t.getDay() === 6); }
+    return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+}
+const officialLast = (s) => { const c = candlesOf(s) || []; for (let i = c.length - 1; i >= 0; i--) if (!c[i].lv) return c[i].d; return ''; };
+const catchTry = {};
+/* 收盤後 FinMind 還沒有當天正式資料的台股（含只有即時報價暫代的）：每 30 分鐘自動補抓一次 */
+function catchupList() {
+    const exp = twExpected();
+    return db.stocks.filter((s) => {
+        if (s.market !== 'TW' || s.sample) return false; const p = prices[keyOf(s)];
+        if (!p || p.src === '範例' || p.src === 'CSV 匯入') return false;
+        if (officialLast(s) >= exp) return false;
+        return Date.now() - (catchTry[keyOf(s)] || 0) > 30 * 60e3 && Date.now() - (p.at || 0) > 30 * 60e3;
+    });
+}
+function runCatchup() {
+    if (refresh.busy || document.hidden) return;
+    const l = catchupList(); if (!l.length) return;
+    l.forEach((s) => { catchTry[keyOf(s)] = Date.now(); });
+    refreshPrices(l, { silent: true });
 }
 function staleList() {
     const h = Number(db.settings.staleHours) || 4;
@@ -3993,7 +4037,7 @@ function divCalendarHtml() {
                 <td>${x.pay ? ymd(x.pay) : x.payEst ? `約 ${ymd(x.payEst)}<span class="sub">依過去發放天數估算</span>` : '<span class="wr-muted">未公告</span>'}</td></tr>`; }).join('')}</tbody></table></div>`
             : `<p class="wr-empty-mini">${hasData || exDiv.at ? '目前沒有已公告、還沒除息或還沒發放的股利。' : '還沒有配息資料，按「更新股價」會一起抓取。'}</p>`}
         <div class="dc-status">${exDiv.at ? `官方除息預告：${md(new Date(exDiv.at))} ${hm(exDiv.at)} 更新・你的股票有 ${(exDiv.rows || []).length} 筆` : '官方除息預告：還沒抓到'}${exDivErr && exDivErr !== 'old' ? `<span class="dc-err">・${esc(exDivErr)}</span>` : ''}<button type="button" class="link-btn" data-action="exdiv-refresh">重新抓取</button></div>
-        ${exDivErr === 'old' ? `<div class="wr-notice">${ico('alert')}<span>Google 端的 Code.gs 是舊版，抓不到證交所的除權息預告（ETF 剛公告的除息日會漏掉）。請到「設定 → 雲端同步」下載新版 Code.gs 更新。</span></div>` : ''}
+        ${exDivErr === 'old' ? `<div class="wr-notice">${ico('alert')}<span>Google 端的 Code.gs 是舊版，抓不到證交所的除息預告（ETF 剛公告的除息日會漏掉）。請到「設定 → 雲端同步」下載新版 Code.gs 更新。</span></div>` : ''}
         ${notesFold('資料來源與計算方式', '除息日與金額來自證交所、櫃買中心的「除權除息預告表」與 FinMind 公開資料；ETF 公告除息日時金額常常還沒出來，會先顯示「待公告」並用上次配息估算。', '單次股利 2 萬元以上會被扣 2.11% 二代健保補充保費，預估金額已扣除；實際入帳可能另扣匯費 10 元左右。', `除息日前一天（含）還持有的股數才能領。${exDiv.at ? `官方預告更新於 ${md(new Date(exDiv.at))} ${hm(exDiv.at)}。` : ''}`)}</div>`;
 }
 function acceptDiv(keys) {
@@ -4572,7 +4616,7 @@ function syncPanelHtml() {
         </ol>${notes('之後 StockCompass 有新版本時，記得也把新的內容貼到 index 並部署新版本，手機看到的才會是新版。', '網址打開後畫面最上方會有一行 Google 的提示文字，這是 Google 網頁應用程式的固定提示，不影響使用。')}</details>`}
         ${notesFold('同步怎麼運作', '連線後，每次新增、修改、刪除都會自動存到試算表；每分鐘和切回 StockCompass 時，會自動取回在其他手機或電腦上的修改。',
             '兩個裝置改到同一筆資料時，以最後修改的為準；兩邊各自新增的資料都會保留。',
-            '試算表裡有「持股總覽」、各帳號的「持股・帳號名稱」、「股票」「交易」「已刪除」等工作表。持股表只供查看；新增或修改股票與交易，請在 StockCompass 裡操作（手機、電腦都可以），直接改試算表不會生效。Google 試算表會自動保留版本記錄，誤刪時可以還原。',
+            '試算表裡有「持股總覽」、各帳號的「持股・帳號名稱」、「股票」「交易」「已刪除」等工作表。持股表只供查看；新增或修改股票與交易，請在 StockCompass 裡操作（手機、電腦都可以），直接改試算表不會生效。Google 試算表會自動保留版本紀錄，誤刪時可以還原。',
             '忘記同步密碼：在 Apps Script 編輯器執行 <code>resetPassword</code>，再用新密碼重新連線。')}
     </div>`;
 }
@@ -4730,7 +4774,40 @@ function restBody(key, rowsHtml, label) {
     return `<tbody class="rest-body"${on ? '' : ' hidden'} data-rest="${key}">${rowsHtml.join('')}</tbody>
         <tbody class="rest-toggle"><tr><td colspan="9" data-label=""><button type="button" class="rest-btn" data-action="rest-toggle" data-id="${key}" aria-expanded="${on}">${ico('chev')}<span data-l="${esc(label)}">${on ? '收起' : esc(label)}</span></button></td></tr></tbody>`;
 }
+/* 股利消息：發放日當天提醒入帳、待公告的配息公布正式金額時提醒（App 內提示；有開通知也會跳通知） */
+const DIVNEWS_KEY = 'sc.divnews.v1';
+function checkDivNews() {
+    let st = {}; try { st = JSON.parse(localStorage.getItem(DIVNEWS_KEY) || '{}') || {}; } catch { st = {}; }
+    st.pend = st.pend || {}; st.done = st.done || {};
+    const td = fmtD(today0()); const out = [];
+    const cal = withAcct(null, divCalendar);
+    const near = (a, b) => Math.abs(daysFrom(parseD(a), parseD(b))) <= 3;
+    cal.forEach((x) => {
+        if (!x.s.id || !(x.shares > 0)) return;
+        const k = keyOf(x.s) + '|' + x.ex; const name = `${x.s.name || x.s.symbol}（${x.s.symbol}）`;
+        if (x.pending) { if (!st.pend[k]) st.pend[k] = { est: x.ann ? x.cash : 0, at: td }; return; }
+        /* 之前是待公告、現在有正式金額 */
+        const pk = Object.keys(st.pend).find((pk) => pk.split('|')[0] === keyOf(x.s) && near(pk.split('|')[1], x.ex));
+        if (pk && x.cash > 0) {
+            const e = st.pend[pk].est; delete st.pend[pk];
+            const diff = e > 0 ? (Math.abs(x.cash - e) < 1e-6 ? '和你填的預估一樣' : `你填的預估是 ${nf(e, 4).replace(/0+$/, '').replace(/\.$/, '')} 元`) : '';
+            out.push([`ann:${k}`, `${name}配息金額已公告`, `每股 ${nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '')} 元，持有 ${sharesText(x.shares, 'TW')} 約可領 ${money(x.gross - x.nhi)} 元${diff ? `（${diff}）` : ''}`]);
+        }
+        /* 今天是發放日 */
+        const pay = x.pay || x.payEst;
+        if (pay === td && x.cash > 0 && x.ex < td) out.push([`pay:${k}`, `${name}股利今天入帳`, `約 ${money(x.gross - x.nhi)} 元${x.pay ? '' : '（發放日是估算的）'}，到帳後記得在「我的存股」確認入帳`]);
+    });
+    const cut = fmtD(addDays(today0(), -60));
+    Object.keys(st.pend).forEach((k) => { if (k.split('|')[1] < cut) delete st.pend[k]; });
+    Object.keys(st.done).forEach((k) => { if (st.done[k] < cut) delete st.done[k]; });
+    const fresh = out.filter(([k]) => !st.done[k]);
+    fresh.forEach(([k]) => { st.done[k] = td; });
+    try { localStorage.setItem(DIVNEWS_KEY, JSON.stringify(st)); } catch { /* 忽略 */ }
+    fresh.slice(0, 3).forEach(([, t, b]) => toast(`${t}：${b}`, 'success'));
+    return fresh;
+}
 function checkNotify() {
+    let divNews = []; try { divNews = checkDivNews(); } catch { /* 股利消息出錯不影響其他提醒 */ }
     if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
     let sent = {}; try { sent = JSON.parse(localStorage.getItem(NOTI_KEY) || '{}'); } catch { /* 忽略 */ }
     const day = fmtD(today0()); const msgs = [];
@@ -4741,6 +4818,7 @@ function checkNotify() {
         if (!SL.length && ba.key === 'strong') msgs.push([`${s.id}:buy:strong`, `${name}：建議買進`, ba.summary]);
     });
     allPlans().forEach((C) => C.items.filter((x) => x.done && !x.it.ack).forEach((x) => msgs.push([`${C.a}:${x.it.sid}:plan:${x.it.type}:${x.goal}`, `${x.s.name || x.s.symbol}：存股目標達成${multiAcct() ? `（${acctName(C.a)}）` : ''}`, `${PLAN_TYPES[x.it.type].label}已達 ${fmtGoal(x.it.type, x.cur)}，停買；比例自動交給下一檔`])));
+    divNews.forEach((m) => msgs.push(m));
     msgs.forEach(([k, title, body]) => {
         if (sent[k] === day) return;
         sent[k] = day;
@@ -4767,18 +4845,27 @@ async function finmind(dataset, id, start, end) {
     if (j.status && j.status !== 200) throw new Error(j.msg || `狀態 ${j.status}`);
     return Array.isArray(j.data) ? j.data : [];
 }
-async function fetchFund(s, force = false) {
+const fundInflight = new Map();
+function fetchFund(s, force = false) {
+    /* 同一檔同時被要求兩次（例如背景更新和打開詳細頁）時共用同一次抓取 */
+    const k = keyOf(s); if (fundInflight.has(k)) return fundInflight.get(k);
+    const p = fetchFund0(s, force).finally(() => fundInflight.delete(k));
+    fundInflight.set(k, p); return p;
+}
+async function fetchFund0(s, force = false) {
     if (s.market !== 'TW') return;
     const k = keyOf(s); const old = fundData[k];
     if (!force && old && Date.now() - old.at < 12 * 3600e3 && (isEtf(s) || 'margin' in old)) return; /* 舊版資料沒有融資融券時補抓一次 */
     const out = { at: Date.now(), rev: old?.rev || [], inst: old?.inst || [], hold: old?.hold || [], margin: old?.margin || [], news: old?.news || [], err: [] };
     const t = today0();
-    try {
+    /* 五種資料同時抓，不用一個等一個 */
+    const jobs = [];
+    jobs.push((async () => { try {
         out.rev = (await finmind('TaiwanStockMonthRevenue', s.symbol, fmtD(addDays(t, -800))))
             .map((x) => ({ y: Number(x.revenue_year), m: Number(x.revenue_month), v: Number(x.revenue) || 0 })).filter((x) => x.y && x.m && x.v > 0)
             .sort((a, b) => a.y - b.y || a.m - b.m);
-    } catch (e) { out.err.push('月營收：' + e.message); }
-    try {
+    } catch (e) { out.err.push('月營收：' + e.message); } })());
+    jobs.push((async () => { try {
         const raw = await finmind('TaiwanStockInstitutionalInvestorsBuySell', s.symbol, fmtD(addDays(t, -50)));
         const by = new Map();
         raw.forEach((x) => {
@@ -4788,19 +4875,19 @@ async function fetchFund(s, force = false) {
             by.set(d, r);
         });
         out.inst = [...by.values()].sort((a, b) => a.d.localeCompare(b.d));
-    } catch (e) { out.err.push('法人：' + e.message); }
+    } catch (e) { out.err.push('法人：' + e.message); } })());
     if (!isEtf(s)) {
-        try {
+        jobs.push((async () => { try {
             const raw = await finmind('TaiwanStockMarginPurchaseShortSale', s.symbol, fmtD(addDays(t, -50)));
             out.margin = raw.map((x) => ({ d: String(x.date).slice(0, 10), mb: Number(x.MarginPurchaseTodayBalance) || 0, ml: Number(x.MarginPurchaseLimit) || 0, sb: Number(x.ShortSaleTodayBalance) || 0 }))
                 .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d));
-        } catch (e) { out.margin = old?.margin || []; out.err.push('融資融券：' + e.message); }
-        try {
+        } catch (e) { out.margin = old?.margin || []; out.err.push('融資融券：' + e.message); } })());
+        jobs.push((async () => { try {
             const raw = await finmind('TaiwanStockShareholding', s.symbol, fmtD(addDays(t, -75)));
             out.hold = raw.map((x) => ({ d: String(x.date).slice(0, 10), r: Number(x.ForeignInvestmentSharesRatio ?? x.ForeignInvestmentRemainRatio) })).filter((x) => x.r >= 0 && x.r <= 100).sort((a, b) => a.d.localeCompare(b.d));
-        } catch (e) { out.hold = old?.hold || []; out.err.push('外資持股：' + e.message); }
+        } catch (e) { out.hold = old?.hold || []; out.err.push('外資持股：' + e.message); } })());
     }
-    try {
+    jobs.push((async () => { try {
         let news = [];
         try { news = await finmind('TaiwanStockNews', s.symbol, fmtD(addDays(t, -7)), fmtD(t)); } catch { news = []; }
         if (!news.length) for (let i = 0; i < 2 && news.length < 3; i++) { try { news = news.concat(await finmind('TaiwanStockNews', s.symbol, fmtD(addDays(t, -i)))); } catch { /* 單日也抓不到就跳過 */ } }
@@ -4808,7 +4895,8 @@ async function fetchFund(s, force = false) {
         out.news = news.map((x) => ({ d: String(x.date || '').slice(0, 16), title: String(x.title || '').trim(), link: String(x.link || ''), src: String(x.source || '') }))
             .filter((x) => x.title && !seen.has(x.title) && seen.add(x.title)).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 20)
             .map((x) => ({ ...x, s: newsScore(x.title) }));
-    } catch (e) { out.err.push('新聞：' + e.message); }
+    } catch (e) { out.err.push('新聞：' + e.message); } })());
+    await Promise.all(jobs);
     fundData[k] = out; saveFund();
 }
 const POS_WORDS = ['創新高', '新高', '成長', '增長', '大增', '倍增', '獲利', '利多', '調升', '上修', '看好', '買超', '擴產', '接單', '訂單', '強勁', '優於預期', '轉盈', '漲停', '受惠', '加碼', '回購', '庫藏股', '樂觀', '突破', '拿下', '熱銷', '旺季', '創高', '增資', '大漲', '亮眼', '奪', '雙位數', '處分利益', '進帳', '回溫', '回升', '轉強', '反彈', '漲停', '攻', '利益'];
@@ -5319,7 +5407,7 @@ async function fetchLive(force) {
             if (!final || lv.d <= c[c.length - 1].d) return;
             const pv = c[c.length - 1].v || 0; const k1 = lv.v * 1000; /* 證交所的成交量是張，K 線用股 */
             const v = pv && k1 / pv > 0.02 && k1 / pv < 50 ? k1 : pv && lv.v / pv > 0.02 && lv.v / pv < 50 ? lv.v : 0;
-            c.push({ d: lv.d, o: lv.o, h: lv.h, l: lv.l, c: lv.p, v }); saved++;
+            c.push({ d: lv.d, o: lv.o, h: lv.h, l: lv.l, c: lv.p, v, lv: 1 }); saved++; /* lv：即時報價補的，等正式資料取代 */
         });
         if (saved) savePrices();
         liveAt = Date.now(); analysisCache.clear(); renderAll();
@@ -5679,7 +5767,7 @@ function labelTables(root) {
     });
 }
 /* 區塊收合：點標題列收起／展開，記在這台裝置；手機預設收起較少看的區塊 */
-const FOLD_KEY = 'sc.fold.v1'; const FOLD_MOBILE = new Set(['rank', 'tech', 'tax']);
+const FOLD_KEY = 'sc.fold.v1'; const FOLD_MOBILE = new Set(['rank', 'tech', 'tax', 'dstat']);
 let foldState = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch { return {}; } })();
 const isNarrow = () => matchMedia('(max-width: 760px)').matches;
 const isFolded = (k) => (k in foldState ? !!foldState[k] : isNarrow() && FOLD_MOBILE.has(k));
@@ -5806,6 +5894,36 @@ function alertsOf(rows) {
     if (pd.length) out.push({ s: pd[0].s, level: 'ok', title: `有 ${pd.length} 筆股利待確認`, why: `例如 ${pd[0].s.name || pd[0].s.symbol} ${ymd(pd[0].ex)} ${pd[0].type === 'cdiv' ? `除息，預估入帳 ${money(pd[0].net)} 元` : `配股 ${pd[0].add} 股`}，到「我的存股」確認`, rank: 4.5, go: 'hold' });
     return out.sort((a, b) => b.rank - a.rank);
 }
+/* ---------------- 資料日期一覽：每種資料是哪一天的、有沒有落後、哪幾檔抓不到 ---------------- */
+function dataStatusHtml() {
+    const tw = db.stocks.filter((s) => s.market === 'TW' && !s.sample);
+    if (!db.stocks.length) return '';
+    const rows = []; const twExp = twExpected();
+    const ago = (ms) => { if (!ms) return '還沒抓'; const m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? '剛剛' : m < 60 ? `${m} 分鐘前` : m < 1440 ? `${Math.round(m / 60)} 小時前` : `${Math.round(m / 1440)} 天前`; };
+    if (tw.length) {
+        const lasts = tw.map((s) => officialLast(s)).filter(Boolean);
+        const behind = tw.filter((s) => candlesOf(s) && officialLast(s) < twExp);
+        const tmp = tw.filter((s) => { const c = candlesOf(s); return c && c.length && c[c.length - 1].lv; });
+        const lo = lasts.length ? lasts.reduce((a, b) => (a < b ? a : b)) : '';
+        rows.push({ name: '台股收盤價', d: lo ? ymd(lo) + (lasts.some((x) => x !== lo) ? ' 起' : '') : '—', ok: !behind.length,
+            note: behind.length ? `${behind.length} 檔還沒有 ${md(twExp)} 的正式資料${tmp.length ? `（${tmp.length} 檔先用即時股價的收盤價）` : ''}，會自動補抓` : '已是最新' });
+        const ud = (() => { const a = macro.us && macro.us.SOX; return Array.isArray(a) && a.length ? String(a[a.length - 1][0]) : ''; })();
+        rows.push({ name: '美股指數', d: ud ? ymd(ud) : '—', ok: !!ud && !usStale(), note: !ud ? (macroErr.us === 'nosync' ? '要先設定雲端同步' : '還沒抓到') : usStale() ? `應該要有 ${md(usExpected())}，會自動重新抓取` : '已是最新' });
+        const sd = macro.tw && macro.tw.spot && macro.tw.spot.length ? macro.tw.spot[macro.tw.spot.length - 1].d : '';
+        rows.push({ name: '大盤法人', d: sd ? ymd(sd) : '—', ok: !!sd && sd >= twExp, note: sd ? (sd >= twExp ? '已是最新' : '盤後約 15:00 公告') : '還沒抓到' });
+        const ids = tw.map((s) => fundData[keyOf(s)]?.inst || []).filter((a) => a.length).map((a) => a[a.length - 1].d);
+        const idd = ids.length ? ids.reduce((a, b) => (a > b ? a : b)) : '';
+        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '按「更新股價」會一起抓取') : '還沒抓到' });
+        rows.push({ name: '除息預告', d: exDiv.at ? `${md(new Date(exDiv.at))} ${hm(exDiv.at)}` : '—', ok: !!exDiv.at && Date.now() - exDiv.at < DAY, note: exDiv.at ? ago(exDiv.at) + '更新' : exDivErr === 'nosync' ? '要先設定雲端同步' : '還沒抓到' });
+        if (tw.some(isEtf)) rows.push({ name: 'ETF 淨值', d: etfNav.at ? `${md(new Date(etfNav.at))} ${hm(etfNav.at)}` : '—', ok: !!etfNav.at && Date.now() - etfNav.at < DAY, note: etfNav.at ? ago(etfNav.at) + '更新' : '還沒抓到' });
+    }
+    const errS = db.stocks.filter((s) => fetchErr[keyOf(s)]);
+    const bad = rows.filter((r) => !r.ok).length;
+    const sum = errS.length ? `${errS.length} 檔抓不到股價` : bad ? `${bad} 項還不是最新` : '全部是最新資料';
+    return `<div class="panel-card ds-panel" data-fold="dstat"><div class="panel-header"><span class="panel-title">資料日期</span><span class="wr-muted ${errS.length ? 'is-warn' : ''}">${sum}</span></div>
+        ${errS.length ? `<ul class="ds-err">${errS.map((s) => `<li><span>${symHtml(s)}<small>${esc(fetchErr[keyOf(s)])}</small></span><button type="button" class="mini-tool-btn btn-xs" data-action="refresh-one" data-id="${s.id}">重新抓取</button></li>`).join('')}</ul>` : ''}
+        <ul class="ds-list">${rows.map((r) => `<li class="${r.ok ? 'is-ok' : 'is-warn'}"><i></i><span class="ds-n">${r.name}</span><b>${r.d}</b><small>${esc(r.note)}</small></li>`).join('')}</ul></div>`;
+}
 function renderBoard() { withAcct(viewAcct(), renderBoard0); }
 function renderBoard0() {
     const body = $('#board-body');
@@ -5855,6 +5973,7 @@ function renderBoard0() {
         <div class="bd-stack">${targetMiniPanel(rows)}</div>
     </div>`;
     html += holdingsPanel(rows, true);
+    html += dataStatusHtml();
     body.innerHTML = html;
     applyGeometry(body); countUp(body);
     /* 「最近交易」放到比較短的那一欄，兩欄高度接近（手機一欄時不動） */
@@ -6013,7 +6132,7 @@ function renderHold0() {
         <div class="wr-toolbar tx-tools"><select class="form-select" data-change="tx-stock" aria-label="篩選股票"><option value="">全部股票</option>${stockOpts}</select>
             <input type="search" class="form-input" data-input="tx-q" value="${esc(ui.txQ)}" placeholder="搜尋備註、類別" aria-label="搜尋交易">
             <button type="button" class="mini-tool-btn" data-action="new-txn" data-id="${ui.txStock}">新增交易</button></div></div>
-        ${tx.length ? `<div class="wr-table-wrap"><table class="wr-table tx-table"><thead><tr><th>日期</th>${showAcct ? '<th>帳號</th>' : ''}<th>股票</th><th>類別</th><th class="num">股數</th><th class="num">價格</th><th class="num">手續費＋稅</th><th class="num">收付金額</th><th class="num">實現損益</th><th>備註</th></tr></thead><tbody>${txRows}</tbody></table></div>${tx.length > N ? `<button type="button" class="rest-btn tx-more" data-action="tx-more">${ico('chev')}<span>顯示更多（還有 ${tx.length - N} 筆）</span></button>` : ''}`
+        ${tx.length ? `<div class="wr-table-wrap"><table class="wr-table tx-table"><thead><tr><th>日期</th>${showAcct ? '<th>帳號</th>' : ''}<th>股票</th><th>類別</th><th class="num">股數</th><th class="num">價格</th><th class="num">手續費＋稅</th><th class="num">收付金額</th><th class="num">已實現損益</th><th>備註</th></tr></thead><tbody>${txRows}</tbody></table></div>${tx.length > N ? `<button type="button" class="rest-btn tx-more" data-action="tx-more">${ico('chev')}<span>顯示更多（還有 ${tx.length - N} 筆）</span></button>` : ''}`
             : '<p class="wr-empty-mini">沒有符合條件的交易紀錄。</p>'}
         ${notes('點一筆交易就能修改或刪除。', '現金股利請填「實際入帳金額」；股票股利（配股）只要填配到的股數，成本不變、平均成本會下降。', '收付金額：買進為付出（負數），賣出、配息為收入（正數）。')}</div>`;
     applyGeometry(body);
@@ -6495,18 +6614,18 @@ function renderSettings() {
         <div class="panel-card"><div class="panel-header"><span class="panel-title">股價資料來源</span></div>
             <div class="set-row"><label class="form-label" for="s-token">FinMind Token</label><input type="password" id="s-token" class="form-input wr-code" value="${esc(st.token)}" placeholder="選填，不填也能使用" autocomplete="new-password" spellcheck="false" data-change="set-token"></div>
             <div class="set-row"><label class="form-label" for="s-auto">自動更新</label><select id="s-auto" class="form-select" data-change="set-auto">
-                <option value="1"${st.autoRefresh ? ' selected' : ''}>開啟時自動更新</option><option value="0"${!st.autoRefresh ? ' selected' : ''}>只在手動按「更新股價」時</option></select></div><p class="set-hint">股價超過下方設定的時間沒更新，打開時就自動重抓。</p>
+                <option value="1"${st.autoRefresh ? ' selected' : ''}>開啟時自動更新</option><option value="0"${!st.autoRefresh ? ' selected' : ''}>只在手動按「更新股價」時</option></select></div><p class="set-hint">股價超過下方設定的時間沒更新，打開時就自動重新抓取。</p>
             <div class="set-row"><label class="form-label" for="s-stale">股價多久算過期</label><select id="s-stale" class="form-select" data-change="set-stale">
                 ${[1, 2, 4, 8, 24].map((h) => `<option value="${h}"${Number(st.staleHours) === h ? ' selected' : ''}>${h} 小時</option>`).join('')}</select></div>
             <div class="wr-actions"><button type="button" class="mini-tool-btn" data-action="refresh-all" ${refresh.busy ? 'disabled' : ''}>${ico('refresh', refresh.busy ? 'is-spin' : '')}立即更新全部股價</button></div>
             ${notesFold('說明', '股價優先向 <b>FinMind 開放資料</b>抓取（台股上市、上櫃、ETF 與美股的日 K，以及台股的配息、月營收、三大法人與新聞），股價失敗時改試 Yahoo 財經。',
                 '不填 Token 每小時約可查詢 300 次；到 finmindtrade.com 免費註冊後填入 Token，可提高到每小時 600 次。',
-                '台股開盤時間每分鐘抓一次即時價（右上角顯示「即時報價」），收盤後到當天資料補齊前也會用即時報價的收盤價；即時價透過你的 Google Apps Script 代抓，所以要先設定雲端同步。抓不到時顯示最近一個交易日的收盤價。公司網路若擋住外部網站，可改用「匯入 K 線資料」或手動輸入現價。')}</div>
+                '台股開盤時間每分鐘抓一次即時股價（右上角顯示「即時股價」），收盤後到當天資料補齊前也會用即時股價的收盤價；即時股價透過你的 Google Apps Script 代抓，所以要先設定雲端同步。抓不到時顯示最近一個交易日的收盤價。公司網路若擋住外部網站，可改用「匯入 K 線資料」或手動輸入現價。')}</div>
         <div class="panel-card"><div class="panel-header"><span class="panel-title">目標價與賣出提醒</span></div>
             <div class="set-row"><label class="form-label" for="s-stopst">跌破停損價時</label><select id="s-stopst" class="form-select" data-change="set-stopstyle"><option value="hold"${st.stopStyle !== 'strict' ? ' selected' : ''}>存股模式（只提醒）</option><option value="strict"${st.stopStyle === 'strict' ? ' selected' : ''}>嚴格停損（建議出場）</option></select></div><p class="set-hint">存股模式下，低於成本時不建議賣出；嚴格停損則跌破停損價就建議出場。</p>
             <div class="set-row"><label class="form-label" for="s-trail">移動停利</label><div class="input-unit" style="flex:1"><input type="number" id="s-trail" class="form-input" step="1" min="3" max="50" value="${st.trailPct}" data-change="set-cost" data-k="trailPct"><small>%</small></div></div>
-            <div class="set-row"><label class="form-label" for="s-noti">到價通知</label><select id="s-noti" class="form-select" data-change="set-notify"><option value="0"${!st.notify ? ' selected' : ''}>關閉</option><option value="1"${st.notify ? ' selected' : ''}>開啟</option></select></div><p class="set-hint">停損、停利、到買點時跳出手機或電腦通知。</p>
-            ${notesFold('說明', '移動停利：持有期間最高收盤價往下跌超過這個比例，就建議先賣一半保住獲利（獲利超過 10% 才啟用）。', '到價通知需要允許通知，同一檔股票同一種提醒每天只通知一次；StockCompass 要開著才會檢查。手機從 Google 網址開啟時可能收不到通知。')}
+            <div class="set-row"><label class="form-label" for="s-noti">通知</label><select id="s-noti" class="form-select" data-change="set-notify"><option value="0"${!st.notify ? ' selected' : ''}>關閉</option><option value="1"${st.notify ? ' selected' : ''}>開啟</option></select></div><p class="set-hint">停損、停利、到買點，以及股利入帳、配息金額公告時，跳出手機或電腦通知。</p>
+            ${notesFold('說明', '移動停利：持有期間最高收盤價往下跌超過這個比例，就建議先賣一半保住獲利（獲利超過 10% 才啟用）。', '通知需要允許通知，同一檔股票同一種提醒每天只通知一次；StockCompass 要開著才會檢查。手機請從主畫面的 App 開啟才收得到通知，從 Google 網址開啟時可能收不到。')}
         </div>
 ${acctSettingsHtml()}
         <div class="panel-card"><div class="panel-header"><span class="panel-title">顯示</span></div>
@@ -6549,7 +6668,7 @@ function renderPricePill() {
     const any = db.stocks.some((s) => prices[keyOf(s)]);
     el.classList.toggle('is-idle', !refresh.busy && !errs && !any);
     const lastAt = Math.max(0, ...db.stocks.map((s) => prices[keyOf(s)]?.at || 0));
-    el.innerHTML = `<span class="wr-sync-dot"></span>${refresh.busy ? `更新股價中 ${refresh.done}/${refresh.total}` : errs ? `${errs} 檔抓不到股價` : lastAt ? (liveAt && Date.now() - liveAt < 180e3 ? `即時報價${liveInfo?.t ? ` ${liveInfo.t}` : ` ${hm(liveAt)}`}` : liveErr && marketOpen() && db.settings.live !== false ? '即時股價暫停' : `股價更新 ${relTime(lastAt)}`) : '還沒有股價'}`;
+    el.innerHTML = `<span class="wr-sync-dot"></span>${refresh.busy ? `更新股價中 ${refresh.done}/${refresh.total}` : errs ? `${errs} 檔抓不到股價` : lastAt ? (liveAt && Date.now() - liveAt < 180e3 ? `即時股價${liveInfo?.t ? ` ${liveInfo.t}` : ` ${hm(liveAt)}`}` : liveErr && marketOpen() && db.settings.live !== false ? '即時股價暫停' : `股價更新 ${relTime(lastAt)}`) : '還沒有股價'}`;
     el.title = (errs ? db.stocks.filter((s) => fetchErr[keyOf(s)]).map((s) => `${stockLabel(s)}：${fetchErr[keyOf(s)]}`).join('\n') : '點一下立即更新所有股價') + (liveErr && db.settings.live !== false ? `\n即時股價：${liveErr}` : '');
 }
 function renderRefreshButtons() {
@@ -6905,7 +7024,7 @@ function refreshDetail0() {
         ${an ? `<div class="an-summary" style="margin-bottom:12px">技術面 <b class="${an.vcls}">${esc(an.verdict)}</b>（${an.score > 0 ? '+' : ''}${an.score}）・${esc(an.trend)}・${an.sig.filter((x) => x.w >= 2).map((x) => esc(x.title)).join('、') || '沒有強烈訊號'}</div>` : ''}
         ${fundPanelHtml(s)}
         <h3 class="wr-sec">交易紀錄 <span class="wr-muted">${pos.tx.length} 筆</span></h3>
-        ${pos.tx.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>日期</th>${byAcct.length > 1 ? '<th>帳號</th>' : ''}<th>類別</th><th class="num">股數</th><th class="num">價格／金額</th><th class="num">手續費＋稅</th><th class="num">實現損益</th><th>備註</th></tr></thead><tbody>
+        ${pos.tx.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>日期</th>${byAcct.length > 1 ? '<th>帳號</th>' : ''}<th>類別</th><th class="num">股數</th><th class="num">價格／金額</th><th class="num">手續費＋稅</th><th class="num">已實現損益</th><th>備註</th></tr></thead><tbody>
             ${[...pos.tx].reverse().map((t) => `<tr class="is-click" data-action="edit-txn" data-id="${t.id}"><td>${ymd(t.date)}</td>${byAcct.length > 1 ? `<td>${acctTag(acctOf(t))}</td>` : ''}<td><span class="tx-pill ${t.type}">${TX_TEXT[t.type]}</span></td>
                 <td class="num">${t.type === 'cdiv' ? '—' : sharesText(t.shares, mk)}</td><td class="num">${t.type === 'cdiv' ? money(t.amount) : t.type === 'sdiv' ? '—' : px(t.price, mk)}</td>
                 <td class="num">${t.type === 'buy' || t.type === 'sell' ? money((t.fee || 0) + (t.tax || 0)) : '—'}</td><td class="num ${upCls(pnlMap.get(t.id))}">${pnlMap.has(t.id) ? smoney(pnlMap.get(t.id)) : ''}</td><td class="wr-muted">${esc(t.note || '')}</td></tr>`).join('')}</tbody></table></div>`
@@ -7097,7 +7216,7 @@ const actions = {
         const bad = macroErr.us && macroErr.us !== 'nosync' ? '美股：' + (macroErr.us === 'old' ? '要更新 Google 端的 Code.gs' : macroErr.us) : '';
         toast(bad || (macroErr.us === 'nosync' ? '已更新法人資料（美股要連雲端同步才抓得到）' : '已更新美股與法人資料'), bad ? 'warning' : 'success');
     },
-    'exdiv-refresh': async (v, el) => { el.disabled = true; el.textContent = '抓取中…'; try { await fetchExDiv(true); } catch { /* 忽略 */ } renderAll(); toast(exDivErr ? '官方除息預告抓取失敗，可展開「資料來源」看原因' : '已更新官方除息預告', exDivErr ? 'warning' : 'success'); },
+    'exdiv-refresh': async (v, el) => { el.disabled = true; el.textContent = '抓取中…'; try { await fetchExDiv(true); } catch { /* 忽略 */ } renderAll(); checkNotify(); toast(exDivErr ? '官方除息預告抓取失敗，可展開「資料來源」看原因' : '已更新官方除息預告', exDivErr ? 'warning' : 'success'); },
     'tx-more': () => { const y = scrollY; ui.txN = (ui.txN || 15) + 30; renderHold(); scrollTo(0, y); },
     fold: (k) => {
         const on = !isFolded(k); foldState[k] = on; try { localStorage.setItem(FOLD_KEY, JSON.stringify(foldState)); } catch { /* 忽略 */ }
@@ -7126,7 +7245,7 @@ const actions = {
     'div-est': async (k) => {
         const [id, ex] = String(k).split('|'); const st = stockById(id); if (!st) return;
         const key = keyOf(st) + '|' + ex; const cur = (db.settings.divEst || {})[key];
-        const v = await promptBox(`${stockLabel(st)} ${ymd(ex)} 配息`, '投信公告的每單位配息金額（期前預估也可以），官方金額出來後會自動換掉。留空就清除。', cur ?? '', '元／股');
+        const v = await promptBox(`${stockLabel(st)} ${ymd(ex)} 配息`, '投信公告的每單位配息金額（期前預估也可以），正式金額公告後會自動改用正式金額。留空就清除。', cur ?? '', '元／股');
         if (v === null) return;
         const n = num(v); const m = { ...(db.settings.divEst || {}) };
         const cut = fmtD(addDays(today0(), -120)); Object.keys(m).forEach((kk) => { if (kk.split('|')[1] < cut) delete m[kk]; });
@@ -7204,7 +7323,7 @@ document.addEventListener('change', (e) => {
     else if (k === 'set-notify') {
         const on = el.value === '1';
         if (on && !('Notification' in window)) { toast('這個裝置或瀏覽器不支援通知', 'warning'); el.value = '0'; return; }
-        const go = () => { db.settings.notify = on; touchSettings(); toast(on ? '已開啟到價通知' : '已關閉到價通知', 'success'); if (on) checkNotify(); };
+        const go = () => { db.settings.notify = on; touchSettings(); toast(on ? '已開啟通知' : '已關閉通知', 'success'); if (on) checkNotify(); };
         if (on && Notification.permission !== 'granted') Notification.requestPermission().then((r) => { if (r === 'granted') go(); else { el.value = '0'; toast('通知被封鎖了，請到瀏覽器或手機的網站設定裡允許通知', 'warning'); } });
         else go();
     }
@@ -7273,13 +7392,14 @@ setInterval(() => { if (!document.hidden) fetchLive(); }, 60 * 1000);
 setTimeout(fetchStockList, 1200);
 if (db.settings.autoRefresh) { const st = staleList(); if (st.length) setTimeout(() => refreshPrices(st, { silent: true }), 300); }
 /* 開啟時順便更新除權除息預告（3 小時內抓過就不重抓；等第一次同步完成再抓） */
-setTimeout(() => { if (!refresh.busy) Promise.allSettled([fetchExDiv(), fetchMacro(), fetchEtfNav()]).then((r) => { if (r.some((x) => x.value)) renderAll(); }); }, 2500);
+setTimeout(() => { if (!refresh.busy) Promise.allSettled([fetchExDiv(), fetchMacro(), fetchEtfNav()]).then((r) => { if (r.some((x) => x.value)) { renderAll(); checkNotify(); } }); }, 2500);
 setInterval(() => renderPricePill(), 60 * 1000);
+setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 })();
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100846';
+<script>window.SC_BUILD = '202612100907';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

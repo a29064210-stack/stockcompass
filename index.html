@@ -1718,7 +1718,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 }
 .rest-body[hidden]{display: none !important;}
 /* 交易紀錄：月份分段、手機精簡兩行 */
-.tx-table td.tx-m{display: none;}
+.tx-table td.tx-m, .tx-table td.tx-m2{display: none;}
 .tx-table tr.tx-month td{padding: 14px 10px 6px !important; background: none !important; border-bottom: 1px solid var(--border-color);}
 .tx-table tr.tx-month b{font-size: 13px; font-weight: 700; color: var(--text-primary);}
 .tx-table tr.tx-month span{margin-left: 8px; font-size: 12px; color: var(--text-muted);}
@@ -1734,12 +1734,16 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .wr-table.m-cards tr.tx-row td.tx-stock{grid-column: 1; grid-row: 1; order: 0; padding-right: 0 !important; min-height: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
     .wr-table.m-cards tr.tx-row td.tx-amt{grid-column: 2; grid-row: 1; text-align: right !important; font-size: 15px; font-weight: 700;}
     .wr-table.m-cards tr.tx-row td.tx-amt::before, .wr-table.m-cards tr.tx-row td.tx-pl::before{display: none;}
-    .wr-table.m-cards tr.tx-row td.tx-m{display: flex; grid-column: 1; grid-row: 2; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary);}
+    .wr-table.m-cards tr.tx-row td.tx-m{display: flex; grid-column: 1; grid-row: 2; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; font-size: 12.5px; color: var(--text-secondary);}
+    .wr-table.m-cards tr.tx-row td.tx-m .tx-d{margin-left: 2px; white-space: nowrap; font-variant-numeric: tabular-nums;}
+    .wr-table.m-cards tr.tx-row td.tx-m2{display: block; grid-column: 1 / -1; grid-row: 3; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+    .wr-table.m-cards tr.tx-row td.tx-m2:empty{display: none;}
+    .wr-table.m-cards tr.tx-row td.tx-m2 i{font-style: normal; opacity: .6;}
+    .wr-table.m-cards tr.tx-row td.tx-note{display: none;}
     .wr-table.m-cards tr.tx-row td.tx-m .tx-pill{font-size: 11px; padding: 0 7px;}
     .wr-table.m-cards tr.tx-row td.tx-m .acct-tag{margin: 0;}
     .wr-table.m-cards tr.tx-row td.tx-pl{grid-column: 2; grid-row: 2; text-align: right !important; font-size: 12px; font-weight: 600;}
     .wr-table.m-cards tr.tx-row td.tx-pl:not(:empty)::after{content: " 實現"; font-weight: 500; color: var(--text-muted);}
-    .wr-table.m-cards tr.tx-row td.tx-note{grid-column: 1 / -1; grid-row: 3; font-size: 12px;}
 }
 .wr-notes-fold{margin-top: 12px;}
 .wr-notes-fold summary{display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text-muted); padding: 4px 0;}
@@ -2040,6 +2044,14 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .k-head-row.is-segs .seg button{flex: 1 1 0; min-width: 0; padding: 5px 4px;}
 }
 .wr-kpis + .mx-strip{margin-top: var(--sp-4, 16px);}
+.app-dialog-in{margin: 4px 0 14px;}
+.div-cal .dc-edit{display: block; margin: 2px 0 0 auto; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--accent); font-weight: 600; cursor: pointer;}
+@media (max-width: 760px){
+    .tx-tools{display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%;}
+    .tx-tools .form-select{width: 100%; min-width: 0;}
+    .tx-tools .form-input{grid-column: 1 / -1; grid-row: 2; width: 100%;}
+    .tx-tools .mini-tool-btn{grid-column: 2; grid-row: 1; height: 100%;}
+}
 
 .wr-app .brand-title{display: block;}
 
@@ -2373,6 +2385,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-desc">
         <div class="modal-title" id="app-dialog-title"></div>
         <div class="modal-desc" id="app-dialog-desc"></div>
+        <div class="input-unit app-dialog-in" id="app-dialog-in" hidden><input type="number" id="app-dialog-input" class="form-input" min="0" step="any" inputmode="decimal"><small id="app-dialog-unit"></small></div>
         <div class="modal-actions end">
             <button type="button" class="mini-tool-btn" data-dialog="cancel">取消</button>
             <button type="button" class="primary-btn" data-dialog="ok">確定</button>
@@ -3934,18 +3947,19 @@ function divCalendar() {
             /* 同一次配息在 FinMind 裡日期可能差幾天：前後 3 天內已有就不重複 */
             if (rows.some((r) => Math.abs(daysFrom(parseD(r.d), parseD(x.d))) <= 3)) return;
             const last = [...rows].filter((r) => r.cash > 0 && r.d < x.d).sort((p, q) => q.d.localeCompare(p.d))[0];
-            const est = x.pending && last ? last.cash : 0;
+            const ann = x.pending ? num((db.settings.divEst || {})[keyOf(s) + '|' + x.d]) : 0; /* 你填的投信公告（含期前預估）金額 */
+            const est = x.pending ? (ann > 0 ? ann : last ? last.cash : 0) : 0;
             const cash = x.cash != null ? x.cash : est;
             const stock = x.ratio > 0 ? x.ratio * 10 : 0;
             if (!(cash > 0) && !(stock > 0) && !x.pending) return;
-            out.push({ s, ex: x.d, pay: '', cash, stock, ...holdOf(s, x.d, cash), future: x.d > td, pending: x.pending, est: x.pending && est > 0, official: true });
+            out.push({ s, ex: x.d, pay: '', cash, stock, ...holdOf(s, x.d, cash), future: x.d > td, pending: x.pending, est: x.pending && est > 0, ann: ann > 0, official: true });
         });
     });
     /* 發放日還沒公告的：用這檔過去「除息到發放」的天數（中位數）估一個大概日期 */
     out.forEach((x) => {
         if (x.pay || !(x.cash > 0 || x.pending)) return;
         const lags = (divData[keyOf(x.s)]?.rows || []).filter((r) => r.cash > 0 && r.pd && r.d && r.pd > r.d).map((r) => daysFrom(parseD(r.d), parseD(r.pd))).filter((n) => n > 0 && n < 90).slice(-8).sort((p, q) => p - q);
-        if (lags.length) x.payEst = fmtD(addDays(parseD(x.ex), lags[Math.floor(lags.length / 2)]));
+        if (lags.length) { let pd = addDays(parseD(x.ex), lags[Math.floor(lags.length / 2)]); while (pd.getDay() === 0 || pd.getDay() === 6) pd = addDays(pd, 1); x.payEst = fmtD(pd); } /* 估到週末就順延到週一 */
     });
     return out.sort((a, b) => a.ex.localeCompare(b.ex));
 }
@@ -3969,13 +3983,13 @@ function divCalendarHtml() {
     const tw = db.stocks.filter((s) => s.market === 'TW');
     if (!tw.length) return '';
     const hasData = tw.some((s) => divData[keyOf(s)]);
-    const nextTotal = sum(list, (x) => x.gross - x.nhi); const anyEst = list.some((x) => x.est);
+    const nextTotal = sum(list, (x) => x.gross - x.nhi); const anyEst = list.some((x) => x.est); const anyStk = list.some((x) => x.stock > 0);
     return `<div class="panel-card div-cal" data-fold="dcal"><div class="panel-header"><span class="panel-title">股利行事曆</span><span class="wr-muted">即將除息與待發放${nextTotal ? `・預估將入帳 <b>${anyEst ? '約 ' : ''}${money(nextTotal)}</b> 元` : ''}</span></div>
-        ${list.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>除息／除權日</th><th>股票</th><th class="num">每股現金</th><th class="num">每股配股</th><th class="num">持有股數</th><th class="num">預估金額</th><th>發放日</th></tr></thead><tbody>
+        ${list.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>除息／除權日</th><th>股票</th><th class="num">每股現金</th>${anyStk ? '<th class="num">每股配股</th>' : ''}<th class="num">持有股數</th><th class="num">預估金額</th><th>發放日</th></tr></thead><tbody>
             ${list.map((x) => { const n = daysFrom(today0(), parseD(x.ex)); const done = x.ex < td; return `<tr class="${done ? 'is-done' : 'is-future'}"><td><b>${ymd(x.ex)}</b><span class="sub">${done ? `<span class="dc-paid">已除息・待發放</span>` : n > 0 ? `還有 ${n} 天` : '今天除息'}</span></td>
-                <td>${symHtml(x.s)}</td><td class="num">${x.pending ? `<span class="dc-pend">待公告</span>${x.est ? `<span class="sub">上次 ${nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '')}</span>` : ''}` : x.cash ? nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '') : '—'}</td><td class="num">${x.stock ? nf(x.stock, 2) : '—'}</td>
+                <td>${symHtml(x.s)}</td><td class="num">${x.pending ? `${x.ann ? `<b>${nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '')}</b><span class="sub">你填的公告金額</span>` : `<span class="dc-pend">待公告</span>${x.est ? `<span class="sub">上次 ${nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '')}</span>` : ''}`}${x.s.id ? `<button type="button" class="link-btn dc-edit" data-action="div-est" data-id="${x.s.id}|${x.ex}">${x.ann ? '修改' : '填公告金額'}</button>` : ''}` : x.cash ? nf(x.cash, 4).replace(/0+$/, '').replace(/\.$/, '') : '—'}</td>${anyStk ? `<td class="num">${x.stock ? nf(x.stock, 2) : '—'}</td>` : ''}
                 <td class="num">${x.shares ? sharesText(x.shares, 'TW') : '<span class="wr-muted">未持有</span>'}</td>
-                <td class="num">${x.gross ? `<b>${x.est ? '約 ' : ''}${money(x.gross - x.nhi)}</b>${x.est ? '<span class="sub">依上次配息估算</span>' : x.nhi ? `<span class="sub">扣二代健保 ${money(x.nhi)}</span>` : ''}` : x.pending && x.shares ? '<span class="wr-muted">金額待公告</span>' : '—'}</td>
+                <td class="num">${x.gross ? `<b>${x.est ? '約 ' : ''}${money(x.gross - x.nhi)}</b>${x.est ? `<span class="sub">${x.ann ? '依你填的公告金額' : '依上次配息估算'}</span>` : x.nhi ? `<span class="sub">扣二代健保 ${money(x.nhi)}</span>` : ''}` : x.pending && x.shares ? '<span class="wr-muted">金額待公告</span>' : '—'}</td>
                 <td>${x.pay ? ymd(x.pay) : x.payEst ? `約 ${ymd(x.payEst)}<span class="sub">依過去發放天數估算</span>` : '<span class="wr-muted">未公告</span>'}</td></tr>`; }).join('')}</tbody></table></div>`
             : `<p class="wr-empty-mini">${hasData || exDiv.at ? '目前沒有已公告、還沒除息或還沒發放的股利。' : '還沒有配息資料，按「更新股價」會一起抓取。'}</p>`}
         <div class="dc-status">${exDiv.at ? `官方除息預告：${md(new Date(exDiv.at))} ${hm(exDiv.at)} 更新・你的股票有 ${(exDiv.rows || []).length} 筆` : '官方除息預告：還沒抓到'}${exDivErr && exDivErr !== 'old' ? `<span class="dc-err">・${esc(exDivErr)}</span>` : ''}<button type="button" class="link-btn" data-action="exdiv-refresh">重新抓取</button></div>
@@ -5992,10 +6006,11 @@ function renderHold0() {
             <td class="num tx-amt ${amt != null ? upCls(amt) : ''}">${amt != null ? smoney(amt) : '—'}</td>
             <td class="num tx-pl ${pl != null ? upCls(pl) : ''}">${pl != null ? smoney(pl) : ''}</td>
             <td class="wr-muted tx-note">${esc(t.note || '')}</td>
-            <td class="tx-m" data-label=""><span class="tx-pill ${t.type}">${TX_TEXT[t.type]}</span>${showAcct ? acctTag(acctOf(t)) : ''}<span>${ymd(t.date)}${what ? '・' + what : ''}</span></td></tr>`;
+            <td class="tx-m" data-label=""><span class="tx-pill ${t.type}">${TX_TEXT[t.type]}</span>${showAcct ? acctTag(acctOf(t)) : ''}<span class="tx-d">${ymd(t.date)}</span></td>
+            <td class="tx-m2" data-label="">${[what, esc(t.note || '')].filter(Boolean).join('<i>・</i>')}</td></tr>`;
     }).join('');
     body.innerHTML = acctTabsHtml() + pendingDivHtml(pendingDivs()) + planEditorHtml() + holdingsPanel(rows, false) + returnsHtml(rows) + divTaxHtml() + divCalendarHtml() + `<div class="panel-card"><div class="panel-header"><span class="panel-title">交易紀錄<span class="wr-muted" style="font-weight:500;margin-left:6px">${tx.length} 筆</span></span>
-        <div class="wr-toolbar"><select class="form-select" data-change="tx-stock" aria-label="篩選股票"><option value="">全部股票</option>${stockOpts}</select>
+        <div class="wr-toolbar tx-tools"><select class="form-select" data-change="tx-stock" aria-label="篩選股票"><option value="">全部股票</option>${stockOpts}</select>
             <input type="search" class="form-input" data-input="tx-q" value="${esc(ui.txQ)}" placeholder="搜尋備註、類別" aria-label="搜尋交易">
             <button type="button" class="mini-tool-btn" data-action="new-txn" data-id="${ui.txStock}">新增交易</button></div></div>
         ${tx.length ? `<div class="wr-table-wrap"><table class="wr-table tx-table"><thead><tr><th>日期</th>${showAcct ? '<th>帳號</th>' : ''}<th>股票</th><th>類別</th><th class="num">股數</th><th class="num">價格</th><th class="num">手續費＋稅</th><th class="num">收付金額</th><th class="num">實現損益</th><th>備註</th></tr></thead><tbody>${txRows}</tbody></table></div>${tx.length > N ? `<button type="button" class="rest-btn tx-more" data-action="tx-more">${ico('chev')}<span>顯示更多（還有 ${tx.length - N} 筆）</span></button>` : ''}`
@@ -6613,9 +6628,24 @@ function closeDialog(dlg) {
     dlg._onClose?.(); dlg._onClose = null;
     lastFocus?.focus?.({ preventScroll: true });
 }
+function promptBox(title, desc, value = '', unit = '') {
+    return new Promise((resolve) => {
+        const dlg = $('#app-dialog'); const wrap = $('#app-dialog-in'); const inp = $('#app-dialog-input');
+        $('#app-dialog-title').textContent = title; $('#app-dialog-desc').textContent = desc;
+        wrap.hidden = false; inp.value = value; $('#app-dialog-unit').textContent = unit;
+        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg);
+        ok.textContent = '儲存'; ok.classList.remove('is-danger');
+        let settled = false;
+        const done = (v) => { if (settled) return; settled = true; ok.onclick = cancel.onclick = inp.onkeydown = null; dlg._onClose = null; closeDialog(dlg); wrap.hidden = true; resolve(v); };
+        ok.onclick = () => done(inp.value.trim()); cancel.onclick = () => done(null);
+        inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(inp.value.trim()); } };
+        openDialog(dlg); setTimeout(() => { inp.focus(); inp.select(); }, 60);
+        dlg._onClose = () => { if (!settled) { settled = true; ok.onclick = cancel.onclick = inp.onkeydown = null; wrap.hidden = true; resolve(null); } };
+    });
+}
 function confirmBox(title, desc, okText = '確定', danger = false) {
     return new Promise((resolve) => {
-        const dlg = $('#app-dialog');
+        const dlg = $('#app-dialog'); $('#app-dialog-in').hidden = true;
         $('#app-dialog-title').textContent = title; $('#app-dialog-desc').textContent = desc;
         const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg);
         ok.textContent = okText; ok.classList.toggle('is-danger', danger);
@@ -7093,6 +7123,17 @@ const actions = {
     },
     'reload': () => window.location.reload(),
     'bt-run': (id) => { const s = stockById(id); if (s && !bt.running) runBacktest(s); },
+    'div-est': async (k) => {
+        const [id, ex] = String(k).split('|'); const st = stockById(id); if (!st) return;
+        const key = keyOf(st) + '|' + ex; const cur = (db.settings.divEst || {})[key];
+        const v = await promptBox(`${stockLabel(st)} ${ymd(ex)} 配息`, '投信公告的每單位配息金額（期前預估也可以），官方金額出來後會自動換掉。留空就清除。', cur ?? '', '元／股');
+        if (v === null) return;
+        const n = num(v); const m = { ...(db.settings.divEst || {}) };
+        const cut = fmtD(addDays(today0(), -120)); Object.keys(m).forEach((kk) => { if (kk.split('|')[1] < cut) delete m[kk]; });
+        if (n > 0) m[key] = n; else delete m[key];
+        db.settings = { ...db.settings, divEst: m }; db.settingsAt = Date.now(); commit();
+        toast(n > 0 ? '已更新配息金額' : '已清除，改回依上次配息估算', 'success');
+    },
     'div-accept': (k) => { const n = acceptDiv([k]); if (n) toast('已記錄股利入帳', 'success'); },
     'div-accept-all': async () => { const ks = withAcct(screen === 'hold' ? viewAcct() : null, pendingDivs).map((p) => p.key); if (!await confirmBox(`全部確認 ${ks.length} 筆股利？`, '會依除息日前的持股自動記成股利交易，之後仍可在交易紀錄修改或刪除。', '全部確認')) return; const n = acceptDiv(ks); toast(`已記錄 ${n} 筆股利`, 'success'); },
     'div-ignore': (k) => { db.settings.divIgnored = [...new Set([...(db.settings.divIgnored || []), k])]; db.settingsAt = Date.now(); commit(); toast('已忽略這筆股利'); },
@@ -7238,7 +7279,7 @@ setInterval(() => renderPricePill(), 60 * 1000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100829';
+<script>window.SC_BUILD = '202612100846';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

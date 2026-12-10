@@ -1,6 +1,6 @@
-/* StockCompass 離線快取：版本 202612100907
+/* StockCompass 離線快取：版本 202612100920
    只快取這個網站自己的檔案；股價、同步等外部連線一律直接上網，不經過快取 */
-const CACHE = 'sc-202612100907';
+const CACHE = 'sc-202612100920';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'sc-fonts').map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

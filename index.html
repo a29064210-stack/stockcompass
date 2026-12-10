@@ -2426,7 +2426,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
  * 忘記密碼：在 Apps Script 編輯器上方選擇函式「resetPassword」並按「執行」，再用新密碼重新連線。
  */
 
-const CODE_VERSION = 18;
+const CODE_VERSION = 19;
 
 const SHEET_DEF = {
   stocks: {
@@ -2512,6 +2512,10 @@ function handle_(req) {
   if (req.fn === 'etfnav') {
     if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
     return etfNav_((req.data && req.data.syms) || []);
+  }
+  if (req.fn === 'daily') {
+    if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
+    return daily_(req.data || {});
   }
   if (req.fn === 'macro') {
     if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
@@ -3187,6 +3191,34 @@ function intraday_(d) {
   }
   throw new Error('抓不到當日走勢（' + log.join('；') + '）');
 }
+/* 日 K（Yahoo）：FinMind 抓不到時的備援；瀏覽器不能直接連 Yahoo，所以由這裡代抓 */
+function daily_(d) {
+  const sym = String(d.sym || '').trim().toUpperCase(); const mk = d.market === 'US' ? 'US' : 'TW';
+  if (!/^[0-9A-Z.\-]{1,12}$/.test(sym)) throw new Error('股票代號格式不正確');
+  const range = ['1mo', '3mo', '1y', '2y'].indexOf(d.range) >= 0 ? d.range : '2y';
+  const cache = CacheService.getScriptCache(); const ck = 'daily_' + mk + '_' + sym + '_' + range;
+  const hit = cache.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) { /* 重抓 */ } }
+  const cands = mk === 'US' ? [sym] : [sym + '.TW', sym + '.TWO']; const log = [];
+  const tz = mk === 'US' ? 'America/New_York' : 'Asia/Taipei';
+  for (var i = 0; i < cands.length; i++) {
+    const r = fetchText_('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(cands[i]) + '?interval=1d&range=' + range);
+    if (r.code !== 200) { log.push(cands[i] + '：HTTP ' + r.code); continue; }
+    try {
+      const res = JSON.parse(r.text).chart.result[0]; const ts = res.timestamp || []; const q = res.indicators.quote[0] || {};
+      const rows = [];
+      for (var k = 0; k < ts.length; k++) {
+        if (q.close[k] == null || q.open[k] == null || !(q.close[k] > 0)) continue;
+        rows.push([Utilities.formatDate(new Date(ts[k] * 1000), tz, 'yyyy-MM-dd'), q.open[k], q.high[k], q.low[k], q.close[k], q.volume[k] || 0]);
+      }
+      if (!rows.length) { log.push(cands[i] + '：沒有資料'); continue; }
+      const out = { sym: cands[i], rows: rows, at: Date.now() };
+      try { cache.put(ck, JSON.stringify(out), 600); } catch (e) { /* 太大就不快取 */ }
+      return out;
+    } catch (e) { log.push(cands[i] + '：' + e.message); }
+  }
+  throw new Error('Yahoo 查無資料（' + log.join('；') + '）');
+}
+function testDaily() { const r = daily_({ sym: '2330', market: 'TW', range: '1mo' }); Logger.log(r.sym + '，共 ' + r.rows.length + ' 天，最後：' + JSON.stringify(r.rows[r.rows.length - 1])); }
 function testIntraday() { const r = intraday_({ sym: '2330', market: 'TW' }); Logger.log(r.sym + ' ' + r.d + ' 昨收 ' + r.prev + ' 現價 ' + r.p + '，共 ' + r.bars.length + ' 根'); Logger.log(JSON.stringify(r.bars.slice(-3))); }
 </script>
 <script>
@@ -3548,21 +3580,42 @@ function analyze(c, mk) {
 /* ---------------- 股價抓取 ---------------- */
 const refresh = { busy: false, done: 0, total: 0, last: 0, errors: 0 };
 let fmBlocked = 0, fmWarned = false;
-const jsonInflight = new Map();
+const jsonInflight = new Map(); let fmDown = 0;
 function fetchJson(url) {
     /* 完全相同的請求正在進行中就共用結果，不重複發出（省 FinMind 額度） */
     if (jsonInflight.has(url)) return jsonInflight.get(url);
     const p = fetchJson0(url).finally(() => jsonInflight.delete(url));
     jsonInflight.set(url, p); return p;
 }
+/* FinMind 同時最多 3 個請求、每個間隔至少 150ms：一次送太多會被對方暫時擋下（瀏覽器只看到「無法連線」） */
+let fmActive = 0, fmLastAt = 0; const fmWait = [];
+async function fmSlot() {
+    if (fmActive >= 3) await new Promise((r) => fmWait.push(r));
+    fmActive++;
+    const gap = fmLastAt + 150 - Date.now(); fmLastAt = Math.max(Date.now(), fmLastAt + 150);
+    if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+}
+function fmFree() { fmActive--; const n = fmWait.shift(); if (n) n(); }
 async function fetchJson0(url) {
+    if (!/finmindtrade/.test(url)) return fetchJson1(url);
+    await fmSlot();
+    try { return await fetchJson1(url); } finally { fmFree(); }
+}
+async function fetchJson1(url) {
     if (/finmindtrade/.test(url) && fmBlocked > Date.now()) throw new Error('已達 FinMind 查詢上限，稍後再試');
+    if (/finmindtrade/.test(url) && fmDown > Date.now()) throw new Error('連不上 FinMind（網路不穩，或查詢次數已用完），5 分鐘內先不重試');
     let r;
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const tm = ac ? setTimeout(() => ac.abort(), 15000) : 0;
     try { r = await fetch(url, { cache: 'no-store', signal: ac?.signal }); }
-    catch (e) { throw new Error(e?.name === 'AbortError' ? '連線逾時（超過 15 秒沒回應）' : '無法連線（網路中斷或被網站阻擋）'); }
+    catch (e) {
+        if (e?.name === 'AbortError') throw new Error('連線逾時（超過 15 秒沒回應）');
+        /* FinMind 查詢次數用完時常常連錯誤訊息都讀不到，只會看到連不上；暫停 5 分鐘不再白白重試 */
+        if (/finmindtrade/.test(url)) { fmDown = Date.now() + 5 * 60e3; throw new Error('連不上 FinMind（網路不穩，或查詢次數已用完）'); }
+        throw new Error('無法連線（網路中斷或被網站阻擋）');
+    }
     finally { clearTimeout(tm); }
+    if (/finmindtrade/.test(url)) fmDown = 0;
     if (!r.ok) throw new Error(`伺服器回應 ${r.status}`);
     let j; try { j = await r.json(); } catch { throw new Error('回傳的資料格式不正確'); }
     if (/finmindtrade/.test(url) && (j?.status === 402 || /upper limit|limit|上限/i.test(j?.msg || ''))) {
@@ -3591,6 +3644,17 @@ async function fromFinMind(s) {
     return out.filter((x) => x.c > 0 && x.h > 0 && x.l > 0 && x.o > 0);
 }
 async function fromYahoo(s) {
+    /* 瀏覽器直接連 Yahoo 幾乎都會被擋，有雲端同步時改請 Google 代抓 */
+    if (syncOn()) {
+        const oldC = prices[keyOf(s)]?.c || [];
+        const range = oldC.length > 240 ? '3mo' : '2y';
+        try {
+            const r = await rpcTo(syncCfg.url, 'daily', syncCfg.key, { sym: s.symbol, market: s.market, range });
+            const rows = (r && Array.isArray(r.rows) ? r.rows : []).map((a) => ({ d: String(a[0]), o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[5] || 0 })).filter((x) => x.c > 0 && x.o > 0);
+            if (rows.length) return rows;
+            throw new Error('查無資料');
+        } catch (e) { if (!/不支援/.test(e.message || '')) throw new Error('Google 代抓：' + (e.message || '失敗')); }
+    }
     const syms = s.market === 'US' ? [s.symbol] : [s.symbol + '.TW', s.symbol + '.TWO'];
     let lastErr = null;
     for (const sym of syms) {
@@ -4386,7 +4450,7 @@ const lsSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localSto
 const IN_GAS = !!(window.google && window.google.script && window.google.script.run);
 const syncCfg = { url: IN_GAS ? 'gas' : lsGet(SYNC_URL_KEY) || (isApiUrl(FILE_API) ? FILE_API : ''), key: lsGet(SYNC_PASS_KEY) };
 const syncOn = () => (IN_GAS || isApiUrl(syncCfg.url)) && !!syncCfg.key;
-const NEED_GS = 18;
+const NEED_GS = 19;
 const sync = { serverVer: null, warnedVer: false, state: 'off', last: 0, err: '', busy: false, again: false, timer: null };
 /* 記住上次同步拿到的版本，重新打開 StockCompass 時第一次同步也能走快速路線 */
 try { const v = JSON.parse(localStorage.getItem('sc.sync.ver') || 'null'); if (v && v.ver) { sync.ver = v.ver; sync.cleanHash = v.hash; } } catch { /* 沒有紀錄 */ }
@@ -4546,7 +4610,7 @@ async function syncNow(opts = {}) {
         if (gotQ && applyCloudQuotes(gotQ)) { analysisCache.clear(); ensureAuto(); renderAll(); }
         { const miss = db.stocks.filter((x) => (!candlesOf(x) || prices[keyOf(x)].cloud || candlesOf(x).length < 5) && !fetchErr[keyOf(x)]); if (miss.length && !refresh.busy) setTimeout(() => refreshPrices(miss, { silent: true }), 300); } /* 換電腦或手機第一次載入：自動抓股價 */
         sync.serverVer = Number(res.version) || 1;
-        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 還是舊版，部分功能（K 線當日走勢與綜合分析的美股資料、ETF 折溢價、手機重開時的股價暫存、官方除息預告）用不到。請到「設定 → 雲端同步」看更新步驟', 'warning'); }
+        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 還是舊版，部分功能（FinMind 抓不到時改由 Google 代抓股價、K 線當日走勢、美股資料、ETF 折溢價、官方除息預告）用不到。請到「設定 → 雲端同步」看更新步驟', 'warning'); }
         if (opts.toast) toast(opts.toast, 'success');
     } catch (e) {
         if (!e || !e.quiet) {
@@ -7399,7 +7463,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100907';
+<script>window.SC_BUILD = '202612100920';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

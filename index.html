@@ -3596,10 +3596,24 @@ async function fmSlot() {
     if (gap > 0) await new Promise((r) => setTimeout(r, gap));
 }
 function fmFree() { fmActive--; const n = fmWait.shift(); if (n) n(); }
+let fmNoToken = false, fmTokWarned = false;
+const stripToken = (url) => url.replace(/([?&])token=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '');
 async function fetchJson0(url) {
     if (!/finmindtrade/.test(url)) return fetchJson1(url);
+    if (fmNoToken) url = stripToken(url);
     await fmSlot();
-    try { return await fetchJson1(url); } finally { fmFree(); }
+    try {
+        try { return await fetchJson1(url); }
+        catch (e) {
+            /* 帶 Token 連不上、不帶卻連得上：多半是 Token 失效（例如重新產生過），這次開啟先不帶 Token */
+            if (!/token=/.test(url) || !/連不上 FinMind/.test(e.message || '')) throw e;
+            fmDown = 0;
+            const j = await fetchJson1(stripToken(url));
+            fmNoToken = true;
+            if (!fmTokWarned) { fmTokWarned = true; toast('這台裝置的 FinMind Token 好像失效了（可能重新產生過），先改用不帶 Token 的方式抓取。請到 FinMind 網站複製最新的 Token，貼到「設定」。', 'warning'); }
+            return j;
+        }
+    } finally { fmFree(); }
 }
 async function fetchJson1(url) {
     if (/finmindtrade/.test(url) && fmBlocked > Date.now()) throw new Error('已達 FinMind 查詢上限，稍後再試');
@@ -7383,7 +7397,7 @@ document.addEventListener('change', (e) => {
     else if (k === 'sf-mode') syncStockMode();
     else if (k === 'tf-type') { $('#tf-fee').dataset.manual = ''; $('#tf-tax').dataset.manual = ''; syncTxnType(); }
     else if (k === 'csv-file') { const f = el.files?.[0]; if (!f) return; f.arrayBuffer().then((buf) => { let t = new TextDecoder('utf-8').decode(buf); if (t.includes('\uFFFD')) { try { t = new TextDecoder('big5').decode(buf); } catch { /* 部分瀏覽器不支援 big5 */ } } $('#csv-text').value = t; previewCsv(); }); }
-    else if (k === 'set-token') { db.settings.token = el.value.trim(); touchSettings(); toast(db.settings.token ? '已儲存 FinMind Token' : '已清除 Token', 'success'); }
+    else if (k === 'set-token') { fmNoToken = false; fmTokWarned = false; fmDown = 0; db.settings.token = el.value.trim(); touchSettings(); toast(db.settings.token ? '已儲存 FinMind Token' : '已清除 Token', 'success'); }
     else if (k === 'set-auto') { db.settings.autoRefresh = el.value === '1'; touchSettings(); toast('已儲存', 'success'); }
     else if (k === 'set-stale') { db.settings.staleHours = Number(el.value) || 4; touchSettings(); toast('已儲存', 'success'); }
     else if (k === 'set-cost') { const v = num(el.value); if (v == null || v < 0) { el.value = db.settings[el.dataset.k]; return; } db.settings[el.dataset.k] = v; db.settingsAt = Date.now(); if (/^(div|trail)/.test(el.dataset.k)) { commit(); toast(el.dataset.k === 'trailPct' ? '已儲存移動停利比例' : '已儲存，股利法目標價已重新計算', 'success'); } else { touchSettings(); toast('已儲存交易成本設定', 'success'); } }
@@ -7466,7 +7480,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100928';
+<script>window.SC_BUILD = '202612100939';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

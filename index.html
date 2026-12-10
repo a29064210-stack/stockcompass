@@ -5747,6 +5747,9 @@ function planCalc(a) {
         const mon = fmtD(today0()).slice(0, 7);
         items.forEach((x) => { x.spent = sum(x.r.pos.tx.filter((t) => t.type === 'buy' && t.date.startsWith(mon)), (t) => t.shares * t.price + (t.fee || 0)); });
         const spent = sum(items, (x) => x.spent);
+        const yr = mon.slice(0, 4); /* 今年在計畫股票上已投入的金額 */
+        const ySpent = sum(items, (x) => sum(x.r.pos.tx.filter((t) => t.type === 'buy' && t.date.startsWith(yr)), (t) => t.shares * t.price + (t.fee || 0)));
+        const yBudget = (P.monthly || 0) * 12 + (P.yearly || 0);
         /* 累加：從開始月份起，每月投入 × 經過月數，扣掉之前實際買進的金額，沒買完的加到本月 */
         let carry = 0, months = 0;
         if (P.carry && P.start && (budget > 0 || yearly > 0) && P.start <= mon) {
@@ -5788,7 +5791,7 @@ function planCalc(a) {
         const buying = items.filter((x) => x.buySh > 0);
         const minBuy = Math.min(...items.filter((x) => !x.done && x.share > 0 && x.price).map((x) => x.price * fee), Infinity);
         const monthDone = monthBudget > 0 && spent > 0 && !buying.length && left < minBuy;
-        return { a, P, items, budget: budget || (monthBudget > 0 ? monthBudget : 0), yearly, extraNow, carry, monthBudget, total, ratioSum, buying, spent, left, monthDone, current: buying[0] || null, allDone: items.length && items.every((x) => x.done) };
+        return { a, P, items, ySpent, yBudget, budget: budget || (monthBudget > 0 ? monthBudget : 0), yearly, extraNow, carry, monthBudget, total, ratioSum, buying, spent, left, monthDone, current: buying[0] || null, allDone: items.length && items.every((x) => x.done) };
     });
 }
 const allPlans = () => (ACCT ? [ACCT] : accts().map((ac) => ac.id)).map((id) => planCalc(id)).filter((C) => C.items.length);
@@ -5846,10 +5849,11 @@ function planEditorHtml() {
     const goalDiv = sum(items.filter((x) => x.it.type === 'div'), (x) => x.goal);
     const ratioMsg = !items.length ? '' : !rs ? '<span class="pl-ratio-sum is-warn">還沒填分配比例</span>' : Math.abs(rs - 100) < 0.01 ? '<span class="pl-ratio-sum is-ok">比例合計 100%</span>' : `<span class="pl-ratio-sum is-warn">比例合計 ${nf(rs, 0)}%，會依比例換算成 100%</span>`;
     return `<div class="panel-card plan-panel" id="plan-panel"><div class="panel-header"><span class="panel-title">存股計畫 ${acctTag(ACCT)}</span>
-        <div class="panel-actions pl-chips">${items.length && (C.budget || C.yearly) ? `<span class="pl-month${C.monthDone ? ' is-ok' : ''}">${monthText(C)}</span>` : ''}${ratioMsg}</div></div>
-        <details class="pl-cfg-wrap" data-pk="cfg:${C.a}"${ui.plOpen.has(`cfg:${C.a}`) || !(P.monthly || P.yearly) ? ' open' : ''}><summary><span class="pl-cfg-sum">${P.monthly ? `每月 <b>${money(P.monthly)}</b> 元` : '每月投入<b>未設定</b>'}${P.yearly ? `・每年加碼 <b>${money(P.yearly)}</b> 元（${P.ymonth || 1} 月）` : ''}・沒買完的錢${P.carry ? `累加${P.start ? `（從 ${P.start.replace('-', '/')}）` : ''}` : '不累加'}</span><span class="pl-edit-btn">${ico('edit')}<em>修改</em></span></summary>
-        <div class="pl-cfg"><label class="pl-f"><span>每月投入</span><div class="input-unit"><input type="number" class="form-input" min="0" step="1000" value="${P.monthly || ''}" placeholder="例如 20000" data-change="plan-monthly"><small>元</small></div></label>
-            <label class="pl-f"><span>每年加碼</span><div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.yearly || ''}" placeholder="例如年終" data-change="plan-yearly"><small>元</small></div></label>
+        <div class="panel-actions pl-chips">${items.length && (C.budget || C.yearly) ? `<span class="pl-month${C.monthDone ? ' is-ok' : ''}">${monthText(C)}</span>` : ''}${items.length && C.yBudget ? `<span class="pl-month${C.ySpent >= C.yBudget - 0.5 ? ' is-ok' : ''}">今年已投入 ${money(C.ySpent)}／${money(C.yBudget)} 元</span>` : ''}${ratioMsg}</div></div>
+        <details class="pl-cfg-wrap" data-pk="cfg:${C.a}"${ui.plOpen.has(`cfg:${C.a}`) || !(P.monthly || P.yearly) ? ' open' : ''}><summary><span class="pl-cfg-sum">${P.monthly ? `每月 <b>${money(P.monthly)}</b> 元（一年 ${money(P.monthly * 12)} 元）` : '每月投入<b>未設定</b>'}${P.yearly ? `・額外加碼 <b>${money(P.yearly)}</b> 元（${P.ymonth || 1} 月）` : ''}・沒買完的錢${P.carry ? `累加${P.start ? `（從 ${P.start.replace('-', '/')}）` : ''}` : '不累加'}</span><span class="pl-edit-btn">${ico('edit')}<em>修改</em></span></summary>
+        <div class="pl-cfg"><label class="pl-f"><span>每月投入</span><div class="input-unit"><input type="number" class="form-input" min="0" step="1000" value="${P.monthly ? Math.round(P.monthly) : ''}" placeholder="例如 20000" data-change="plan-monthly"><small>元</small></div></label>
+            <label class="pl-f"><span>每年投入</span><div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.monthly ? Math.round(P.monthly * 12) : ''}" placeholder="例如 220000" title="填一年要投入多少，會自動換算成每月" data-change="plan-annual"><small>元</small></div></label>
+            <label class="pl-f"><span>每年額外加碼</span><div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.yearly || ''}" placeholder="例如年終" data-change="plan-yearly"><small>元</small></div></label>
             ${P.yearly ? `<label class="pl-f"><span>加碼月份</span><select class="form-select" data-change="plan-ymonth" aria-label="年度加碼的月份">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${P.ymonth === i + 1 ? ' selected' : ''}>${i + 1} 月</option>`).join('')}</select></label>` : ''}
             <label class="pl-f"><span>沒買完的錢</span><select class="form-select" data-change="plan-carry"><option value="0"${P.carry ? '' : ' selected'}>不累加</option><option value="1"${P.carry ? ' selected' : ''}>累加到下個月</option></select></label>
             ${P.carry ? `<label class="pl-f"><span>從哪個月開始累計</span><input type="month" class="form-input pl-start" value="${P.start || fmtD(today0()).slice(0, 7)}" data-change="plan-start" aria-label="開始累計的月份"></label>` : ''}
@@ -7491,6 +7495,7 @@ document.addEventListener('change', (e) => {
     else if (k === 'set-flag') { db.settings[el.dataset.k] = el.value === '1'; db.settingsAt = Date.now(); adjCache.clear(); commit(); if (el.dataset.k === 'live' && el.value === '1') { liveFailAt = 0; fetchLive(true); } toast('已儲存', 'success'); }
     else if (k === 'acct-name') { const v = el.value.trim().slice(0, 20); const a = accts().find((x) => x.id === el.dataset.id); if (!a || !v || v === a.name) { el.value = a ? a.name : ''; return; } db.settings.accounts = accts().map((x) => (x.id === a.id ? { ...x, name: v } : x)); db.settingsAt = Date.now(); commit(); toast(`已改名為「${v}」`, 'success'); }
     else if (k === 'tf-acct') { renderTxnPick(); recalcTxn(); }
+    else if (k === 'plan-annual') { const P = planOf(); P.monthly = Math.max(0, num(el.value) || 0) / 12; savePlan(P); }
     else if (k === 'plan-monthly') { const P = planOf(); P.monthly = Math.max(0, num(el.value) || 0); savePlan(P); }
     else if (k === 'plan-yearly') { const P = planOf(); P.yearly = Math.max(0, num(el.value) || 0); if (P.yearly && !P.ymonth) P.ymonth = 1; savePlan(P); }
     else if (k === 'plan-ymonth') { const P = planOf(); P.ymonth = Number(el.value) || 1; savePlan(P); }
@@ -7560,7 +7565,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101455';
+<script>window.SC_BUILD = '202612101508';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

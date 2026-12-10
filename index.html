@@ -4885,8 +4885,20 @@ const US_NAME = { SOX: '費城半導體', IXIC: '那斯達克', GSPC: 'S&P 500',
 let macro = (() => { try { return JSON.parse(localStorage.getItem(MACRO_KEY) || 'null') || { at: 0, us: {}, tw: {} }; } catch { return { at: 0, us: {}, tw: {} }; } })();
 let macroErr = { us: '', tw: '' };
 const ctxCache = new Map();
+/* 應該已經有的最新美股交易日：台北時間減 6 小時再往前一天，遇到週末往前推到週五 */
+function usExpected() {
+    const t = new Date(twNow().getTime() - 6 * 3600e3); t.setDate(t.getDate() - 1);
+    while (t.getDay() === 0 || t.getDay() === 6) t.setDate(t.getDate() - 1);
+    return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+}
+function usStale() {
+    const a = macro.us && macro.us.SOX; const d = Array.isArray(a) && a.length ? String(a[a.length - 1][0]) : '';
+    return !d || d < usExpected();
+}
 async function fetchMacro(force) {
     if (!db.stocks.some((x) => x.market === 'TW')) return false;
+    /* 美股收盤（台北清晨）後手上還是前一天以前的資料：不等快取到期，直接要 Google 重抓（最多 10 分鐘一次） */
+    if (!force && usStale() && Date.now() - (macro.at || 0) > 10 * 60e3) force = true;
     if (!force && Date.now() - (macro.at || 0) < 3 * 3600e3) return false;
     const next = { at: Date.now(), us: macro.us || {}, usAt: macro.usAt || 0, tw: macro.tw || {} };
     if (syncOn()) {
@@ -7226,7 +7238,7 @@ setInterval(() => renderPricePill(), 60 * 1000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100825';
+<script>window.SC_BUILD = '202612100829';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

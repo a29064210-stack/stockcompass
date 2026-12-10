@@ -2145,6 +2145,44 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 /* iOS 月份欄位：文字垂直置中、高度和其他欄位一致 */
 .plan-panel .pl-cfg input[type="month"]{height: 42px; line-height: 40px; padding-top: 0; padding-bottom: 0;}
 .plan-panel .pl-cfg input[type="month"]::-webkit-date-and-time-value{margin: 0; line-height: 40px; min-height: 0;}
+/* 目標價卡片（整理版）：區間條不再擠文字標籤，改用顏色對應下方四格數字 */
+.tp-card .tp-range.is-mini{margin: 16px 2px 14px !important; height: 22px;}
+.tp-card .tp-range .tp-mk::after{display: none !important;}
+.tp-card .tp-range .tp-track{top: 9px; height: 4px; border-radius: 2px;}
+.tp-card .tp-range .tp-zone{top: 8px; height: 6px; box-shadow: none; opacity: .9;}
+.tp-card .tp-range .tp-mk{top: 4px; height: 14px; width: 3px; margin-left: -1.5px; border-radius: 2px;}
+.tp-card .tp-range .tp-mk.is-target{top: 2px; height: 18px;}
+.tp-card .tp-range .tp-now{top: 4px; width: 14px; height: 14px; background: var(--bg-card); box-shadow: 0 0 0 3px var(--text-primary), 0 2px 6px rgba(0,0,0,.18);}
+.tp-card .tp-nums div{position: relative; padding: 7px 8px 6px 10px; border-radius: 8px;}
+.tp-card .tp-nums div::before{content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--border-color);}
+.tp-card .tp-nums div.c-stop::before{background: var(--danger);}
+.tp-card .tp-nums div.c-buy::before{background: var(--success);}
+.tp-card .tp-nums div.c-target::before{background: var(--accent);}
+.tp-card .tp-nums div.c-cost::before{background: var(--warning);}
+.tp-card .tp-nums em{display: block; font-style: normal; font-size: 11px; color: var(--text-muted);}
+.tp-card .tp-nums b{margin-top: 1px;}
+.tp-card .tp-nums span{display: block; font-size: 11px;}
+.tp-card .tp-adv{margin-top: 10px;}
+/* 目標價卡片的區間帶 */
+.zb{margin: 14px 0 12px;}
+.zb-bar{position: relative; height: 22px; border-radius: 6px; overflow: visible; background: var(--bg-sub);}
+.zb-seg{position: absolute; top: 0; bottom: 0; display: grid; place-items: center; overflow: hidden; opacity: .55; transition: opacity .2s;}
+.zb-seg:first-child{border-radius: 6px 0 0 6px;} .zb-seg:last-of-type{border-radius: 0 6px 6px 0;}
+.zb-seg + .zb-seg{box-shadow: inset 1px 0 0 var(--bg-card);}
+.zb-seg i{font-style: normal; font-size: 10.5px; font-weight: 700; white-space: nowrap; color: var(--text-secondary);}
+.zb-seg.is-cur{opacity: 1;}
+.zb-seg.is-cur i{color: var(--text-primary);}
+.z-stop{background: color-mix(in srgb, var(--danger) 22%, transparent);}
+.z-buy{background: color-mix(in srgb, var(--success) 24%, transparent);}
+.z-hold{background: color-mix(in srgb, var(--text-muted) 16%, transparent);}
+.z-hit{background: color-mix(in srgb, var(--accent) 22%, transparent);}
+.zb-now{position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text-primary); box-shadow: 0 0 0 2px var(--bg-card); z-index: 2;}
+.zb-cost{position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; transform: rotate(45deg); background: var(--warning); box-shadow: 0 0 0 2px var(--bg-card); z-index: 1;}
+.zb-cap{display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text-muted);}
+.zb-cap b{font-variant-numeric: tabular-nums;}
+.zb-cap .is-up{color: var(--up);} .zb-cap .is-down{color: var(--down);}
+.zb-in{margin-left: 4px; padding: 1px 8px; border-radius: 999px; color: var(--text-primary);}
+.zb-in.z-stop, .zb-in.z-buy, .zb-in.z-hold, .zb-in.z-hit{opacity: 1;}
 
 .wr-app .brand-title{display: block;}
 
@@ -6016,6 +6054,26 @@ function emptyHero(title, text, buttons) {
 }
 const firstUseButtons = () => `<button type="button" class="primary-btn" data-action="new-stock">新增第一檔股票</button><button type="button" class="mini-tool-btn" data-action="load-sample">載入範例資料</button>`;
 
+/* 目標價卡片用的區間帶：分成停損區／便宜區／持有區／達標區，標出現價在哪一區、離目標與停損多遠 */
+function zoneBarHtml(s, price, avg) {
+    const T = tp(s); const t = T.target, b = T.buy, st = T.stop, mk = s.market;
+    if (price == null || !(t || b || st)) return '';
+    const vals = [price, t, b, st, avg > 0 ? avg : null].filter((v) => v != null && v > 0);
+    let lo = Math.min(...vals), hi = Math.max(...vals); const padv = (hi - lo) * 0.1 || hi * 0.05; lo -= padv; hi += padv;
+    const pos = (v) => clamp((v - lo) / (hi - lo) * 100, 0, 100);
+    const segs = []; let x0 = 0;
+    const add = (to, cls, name) => { const x1 = to == null ? 100 : pos(to); if (x1 > x0 + 0.1) segs.push({ l: x0, w: x1 - x0, cls, name }); x0 = Math.max(x0, x1); };
+    if (st) add(st, 'z-stop', '停損區');
+    if (b) add(b, 'z-buy', '便宜區');
+    if (t) add(t, 'z-hold', '持有區');
+    add(null, t ? 'z-hit' : 'z-hold', t ? '達標區' : '持有區');
+    const cur = st && price <= st ? segs.find((z) => z.cls === 'z-stop') : b && price <= b ? segs.find((z) => z.cls === 'z-buy') : t && price >= t ? segs.find((z) => z.cls === 'z-hit') : segs.find((z) => z.cls === 'z-hold');
+    const d = (v) => (v - price) / price * 100;
+    const msg = st && price <= st ? `<b class="is-down">已跌破停損價</b>` : t && price >= t ? `<b class="is-up">已達目標價</b>` : t ? `距目標 <b class="is-up">${pct(d(t), 1)}</b>${st ? `・距停損 <b class="is-down">${pct(d(st), 1)}</b>` : ''}` : st ? `距停損 <b class="is-down">${pct(d(st), 1)}</b>` : '';
+    return `<div class="zb" aria-hidden="true"><div class="zb-bar">${segs.map((z) => `<span class="zb-seg ${z.cls}${z === cur ? ' is-cur' : ''}" style="left:${z.l.toFixed(2)}%;width:${z.w.toFixed(2)}%">${z.w > 17 ? `<i>${z.name}</i>` : ''}</span>`).join('')}
+        ${avg > 0 ? `<span class="zb-cost" style="left:${pos(avg).toFixed(2)}%" title="成本 ${px(avg, mk)}"></span>` : ''}<span class="zb-now" style="left:${pos(price).toFixed(2)}%" title="現價 ${px(price, mk)}"></span></div>
+        <div class="zb-cap"><span>${cur ? `現價在<b class="zb-in ${cur.cls}">${cur.name}</b>` : ''}</span><span>${msg}</span></div></div>`;
+}
 /* 目標價區間條 */
 function rangeHtml(s, price, avg, mini = false) {
     const t = tp(s).target, b = tp(s).buy, st = tp(s).stop;
@@ -6324,13 +6382,13 @@ function renderTarget0() {
         const SL = pos.shares ? sellList(s) : []; const sa = worstSell(SL);
         const T = tp(s); const mk = s.market, t = T.target, b = T.buy, st = T.stop;
         const d = (v) => (v && price ? (v - price) / price * 100 : null);
-        const cell = (label, v, hit) => `<div class="${hit ? 'is-hit' : ''}">${label}<b>${v ? px(v, mk) : '—'}</b>${v && price ? `<span class="${upCls(d(v))}">${pct(d(v), 1)}</span>` : ''}</div>`;
+        const cell = (label, v, hit, c = '') => `<div class="${hit ? 'is-hit' : ''} ${c}"><em>${label}</em><b>${v ? px(v, mk) : '—'}</b>${v && price ? `<span class="${upCls(d(v))}">${pct(d(v), 1)}</span>` : ''}</div>`;
         const cardCls = ts.key === 'hit' ? 'is-done' : ts.key === 'stop' ? 'is-late' : ts.key === 'near' ? 'is-warn' : ts.key === 'cheap' ? 'is-ok' : 'is-idle';
         return `<article class="wr-card tp-card ${cardCls}" data-action="edit-stock" data-id="${s.id}" tabindex="0" role="button" aria-label="${esc(stockLabel(s))}，${esc(ts.text)}">
             <div class="wr-card-head">${lightHtml(ts.level)}<strong>${esc(s.name || s.symbol)} <span class="st-code">${esc(s.symbol)}</span></strong>${pillHtml(ts.level, ts.text)}</div>
             <div class="tp-price"><b>${price != null ? px(price, mk) : '—'}</b>${q && q.prev != null ? `<span class="${upCls(q.chg)}">${spx(q.chg, mk)}（${pct(q.chgPct)}）</span>` : ''}<span class="wr-muted" style="margin-left:auto;font-weight:500">${q?.date ? ymd(q.date) : '沒有股價'}${q?.src === 'manual' ? '・手動' : ''}</span></div>
-            ${rangeHtml(s, price, pos.avg, true) || '<div class="wr-muted" style="padding:14px 0">設定目標價或停損價後，會顯示價格區間</div>'}
-            <div class="tp-nums">${cell('便宜價', b, ts.key === 'cheap')}${cell('目標價', t, ts.key === 'hit')}${cell('停損價', st, ts.key === 'stop')}<div>${pos.shares ? '成本' : '持股'}<b>${pos.shares ? px(pos.avg, mk) : '未持有'}</b>${pos.shares && price ? `<span class="${upCls(price - pos.avg)}">${pct((price - pos.avg) / pos.avg * 100, 1)}</span>` : ''}</div></div>
+            ${zoneBarHtml(s, price, pos.avg) || '<div class="wr-muted" style="padding:14px 0">設定目標價或停損價後，會顯示價格區間</div>'}
+            <div class="tp-nums">${cell('停損價', st, ts.key === 'stop', 'c-stop')}${cell('便宜價', b, ts.key === 'cheap', 'c-buy')}${cell('目標價', t, ts.key === 'hit', 'c-target')}<div class="${pos.shares ? 'c-cost' : ''}"><em>${pos.shares ? '成本' : '持股'}</em><b>${pos.shares ? px(pos.avg, mk) : '未持有'}</b>${pos.shares && price ? `<span class="${upCls(price - pos.avg)}">${pct((price - pos.avg) / pos.avg * 100, 1)}</span>` : ''}</div></div>
             <div class="tp-adv">${SL.map(({ a, sa: x }) => `<span class="dg-pair">${SL.length > 1 ? acctTag(a) : '持有'}${sellPill(x)}</span>`).join('')}<span class="dg-pair">${sa ? '加碼' : '買進'}${advPill(adv)}</span></div>
             <details class="tp-more"><summary>${ico('chev')}<span>判定方式${SL.some((x) => x.sa.qty || x.sa.guard) || adv.entry ? '・價位' : ''}${s.note ? '・備註' : ''}</span></summary>
                 <div class="tp-method"><span class="tp-mchip is-${T.method}">${esc(T.label)}</span>${T.fair ? `<span>合理價 <b>${px(T.fair, mk)}</b></span>` : ''}${T.method === 'div' ? `<span>每股股利 <b>${nf(T.dps, 2)}</b></span>` : T.method === 'per' ? `<span>每股盈餘 <b>${nf(T.eps, 2)}</b></span>` : ''}${T.at ? `<span class="wr-muted">${md(new Date(T.at))} 判定</span>` : ''}</div>
@@ -7568,7 +7626,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101512';
+<script>window.SC_BUILD = '202612101519';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

@@ -3878,6 +3878,7 @@ function catchupList() {
 function runCatchup() {
     if (refresh.busy || document.hidden) return;
     const l = catchupList();
+    if ((usStale() || twMacroStale()) && Date.now() - (macro.at || 0) > 10 * 60e3) fetchMacro().then((ok) => { if (ok) renderAll(); }).catch(() => {});
     if (!l.length) {
         /* 股價都是最新的，但法人資料還沒更新：背景補抓，抓完重畫 */
         const f = db.stocks.filter((s) => s.market === 'TW' && !s.sample && instBehind(s));
@@ -5204,6 +5205,11 @@ function usExpected() {
     while (t.getDay() === 0 || t.getDay() === 6) t.setDate(t.getDate() - 1);
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
+/* 大盤法人還沒有最近交易日的資料（盤後約 15:00 公告） */
+function twMacroStale() {
+    const sp = macro.tw && macro.tw.spot; const d = sp && sp.length ? sp[sp.length - 1].d : '';
+    return !!d && d < twExpected();
+}
 function usStale() {
     const a = macro.us && macro.us.SOX; const d = Array.isArray(a) && a.length ? String(a[a.length - 1][0]) : '';
     return !d || d < usExpected();
@@ -5211,7 +5217,7 @@ function usStale() {
 async function fetchMacro(force) {
     if (!db.stocks.some((x) => x.market === 'TW')) return false;
     /* 美股收盤（台北清晨）後手上還是前一天以前的資料：不等快取到期，直接要 Google 重抓（最多 10 分鐘一次） */
-    if (!force && usStale() && Date.now() - (macro.at || 0) > 10 * 60e3) force = true;
+    if (!force && (usStale() || twMacroStale()) && Date.now() - (macro.at || 0) > 10 * 60e3) force = true;
     if (!force && Date.now() - (macro.at || 0) < 3 * 3600e3) return false;
     const next = { at: Date.now(), us: macro.us || {}, usAt: macro.usAt || 0, tw: macro.tw || {} };
     if (syncOn()) {
@@ -6147,10 +6153,10 @@ function dataStatusHtml() {
         const ud = (() => { const a = macro.us && macro.us.SOX; return Array.isArray(a) && a.length ? String(a[a.length - 1][0]) : ''; })();
         rows.push({ name: '美股指數', d: ud ? ymd(ud) : '—', ok: !!ud && !usStale(), note: !ud ? (macroErr.us === 'nosync' ? '要先設定雲端同步' : '還沒抓到') : usStale() ? `應該要有 ${md(usExpected())}，會自動重新抓取` : '已是最新' });
         const sd = macro.tw && macro.tw.spot && macro.tw.spot.length ? macro.tw.spot[macro.tw.spot.length - 1].d : '';
-        rows.push({ name: '大盤法人', d: sd ? ymd(sd) : '—', ok: !!sd && sd >= twExp, note: sd ? (sd >= twExp ? '已是最新' : '盤後約 15:00 公告') : '還沒抓到' });
+        rows.push({ name: '大盤法人', d: sd ? ymd(sd) : '—', ok: !!sd && sd >= twExp, note: sd ? (sd >= twExp ? '已是最新' : '盤後約 15:00 公告，會自動補抓') : '還沒抓到' });
         const ids = tw.map((s) => fundData[keyOf(s)]?.inst || []).filter((a) => a.length).map((a) => a[a.length - 1].d);
         const idd = ids.length ? ids.reduce((a, b) => (a > b ? a : b)) : '';
-        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '收盤後約 15:00～16:00 公布，會自動補抓') : '還沒抓到' });
+        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '收盤後約 15:00～16:00 公告，會自動補抓') : '還沒抓到' });
         rows.push({ name: '除息預告', d: exDiv.at ? `${md(new Date(exDiv.at))} ${hm(exDiv.at)}` : '—', ok: !!exDiv.at && Date.now() - exDiv.at < DAY, note: exDiv.at ? ago(exDiv.at) + '更新' : exDivErr === 'nosync' ? '要先設定雲端同步' : '還沒抓到' });
         if (tw.some(isEtf)) rows.push({ name: 'ETF 淨值', d: etfNav.at ? `${md(new Date(etfNav.at))} ${hm(etfNav.at)}` : '—', ok: !!etfNav.at && Date.now() - etfNav.at < DAY, note: etfNav.at ? ago(etfNav.at) + '更新' : '還沒抓到' });
     }
@@ -7638,7 +7644,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101526';
+<script>window.SC_BUILD = '202612101532';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

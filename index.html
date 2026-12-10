@@ -3587,7 +3587,10 @@ async function fetchStock(s) {
             const dedup = [...new Map(c.map((x) => [x.d, x])).values()].sort((a, b) => a.d.localeCompare(b.d));
             const old = prices[keyOf(s)];
             /* 保留舊資料裡比新資料更早的日期（例如先前匯入的 CSV） */
-            const merged = old && old.c.length && old.c[0].d < dedup[0].d ? [...old.c.filter((x) => x.d < dedup[0].d), ...dedup] : dedup;
+            const head = old && old.c.length ? old.c.filter((x) => x.d < dedup[0].d) : [];
+            /* 新抓到的資料比手上的舊（例如資料源還沒更新到昨天），手上較新的那幾天保留，不會倒退 */
+            const tail = old && old.c.length ? old.c.filter((x) => x.d > dedup[dedup.length - 1].d) : [];
+            const merged = [...head, ...dedup, ...tail];
             prices[keyOf(s)] = { at: Date.now(), src: name, c: merged };
             delete fetchErr[keyOf(s)];
             /* 配息、本益比、籌碼等補充資料改到背景抓，先讓股價顯示出來 */
@@ -4888,7 +4891,13 @@ async function fetchMacro(force) {
     if (syncOn()) {
         try {
             const r = await rpcTo(syncCfg.url, 'macro', syncCfg.key, { force: !!force });
-            if (r && r.us && Object.keys(r.us).length) { next.us = r.us; next.usAt = r.at || Date.now(); macroErr.us = ''; }
+            if (r && r.us && Object.keys(r.us).length) {
+                /* Google 端快取或 Yahoo 偶爾回傳較舊的資料：每個指數只在日期沒倒退時才換掉 */
+                const lastD = (a) => (Array.isArray(a) && a.length ? String(a[a.length - 1][0]) : '');
+                const us = { ...(macro.us || {}) };
+                Object.entries(r.us).forEach(([k, v]) => { if (lastD(v) >= lastD(us[k])) us[k] = v; });
+                next.us = us; next.usAt = r.at || Date.now(); macroErr.us = '';
+            }
             else macroErr.us = 'Google 端抓不到美股資料' + (r && r.log && r.log.length ? `（${r.log.slice(0, 3).join('；')}）` : '');
         } catch (e) { macroErr.us = /不支援/.test(e.message) ? 'old' : e.message; }
     } else macroErr.us = 'nosync';
@@ -5275,6 +5284,17 @@ async function fetchLive(force) {
     liveFailAt = n ? 0 : Date.now(); liveErr = n ? '' : '暫時抓不到即時股價';
     liveInfo = { at: Date.now(), n, total: need.length, src: srcN, t: tMax.slice(0, 5) };
     if (n) {
+        /* 收盤後的即時報價就是當天收盤價：直接寫進 K 線存起來，關掉 App 重開也不會退回前一天 */
+        let saved = 0;
+        need.forEach((s) => {
+            const lv = live[keyOf(s)]; const c = candlesOf(s); if (!lv || !c || !c.length) return;
+            const final = lv.d < today || (lv.d === today && afterClose());
+            if (!final || lv.d <= c[c.length - 1].d) return;
+            const pv = c[c.length - 1].v || 0; const k1 = lv.v * 1000; /* 證交所的成交量是張，K 線用股 */
+            const v = pv && k1 / pv > 0.02 && k1 / pv < 50 ? k1 : pv && lv.v / pv > 0.02 && lv.v / pv < 50 ? lv.v : 0;
+            c.push({ d: lv.d, o: lv.o, h: lv.h, l: lv.l, c: lv.p, v }); saved++;
+        });
+        if (saved) savePrices();
         liveAt = Date.now(); analysisCache.clear(); renderAll();
         /* 試算表的持股總覽也換成最新股價（最多每 5 分鐘一次） */
         if (syncOn() && Date.now() - (sync.liveSyncAt || 0) > 5 * 60e3) { sync.liveSyncAt = Date.now(); scheduleSync(3000); }
@@ -7205,7 +7225,7 @@ setInterval(() => renderPricePill(), 60 * 1000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100624';
+<script>window.SC_BUILD = '202612100809';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

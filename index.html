@@ -2113,6 +2113,35 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .plan-panel .pl-cfg input[type="month"]::-webkit-date-and-time-value{text-align: left;}
 .plan-panel .pl-cfg .form-input, .plan-panel .pl-cfg .form-select{height: 42px; box-sizing: border-box;}
 .plan-panel .pl-cfg .pl-f{overflow: hidden;}
+/* 存股計畫：設定與每檔目標平常只顯示摘要，點「修改」才展開欄位 */
+.plan-panel details > summary{list-style: none; cursor: pointer;}
+.plan-panel details > summary::-webkit-details-marker{display: none;}
+.plan-panel .pl-cfg-wrap{margin-bottom: 14px; border-radius: var(--radius-md); background: var(--bg-sub); border: 1px solid var(--border-subtle);}
+.plan-panel .pl-cfg-wrap > summary{display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 13px; color: var(--text-secondary);}
+.plan-panel .pl-cfg-sum{flex: 1; min-width: 0; line-height: 1.6;}
+.plan-panel .pl-cfg-sum b{color: var(--text-primary); font-variant-numeric: tabular-nums;}
+.plan-panel .pl-cfg-wrap .pl-cfg{margin: 0; border: 0; border-top: 1px dashed var(--border-color); border-radius: 0 0 var(--radius-md) var(--radius-md); background: transparent;}
+.plan-panel .pl-edit-btn{display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: auto; padding: 4px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent);}
+.plan-panel .pl-edit-btn em{font-style: normal;}
+.plan-panel .pl-edit-btn .ico{width: 13px; height: 13px;}
+.plan-panel details[open] > summary .pl-edit-btn em{font-size: 0;}
+.plan-panel details[open] > summary .pl-edit-btn em::after{content: "收起"; font-size: 12px;}
+.plan-panel .pl-edit{margin: 10px 0 8px;}
+.plan-panel .pl-edit > summary{display: flex; align-items: center; gap: 6px; flex-wrap: wrap;}
+.plan-panel .pl-chip{display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--bg-card); border: 1px solid var(--border-subtle); font-size: 12.5px; color: var(--text-secondary);}
+.plan-panel .pl-chip b{color: var(--text-primary); font-variant-numeric: tabular-nums;}
+.plan-panel .pl-row.is-cur .pl-chip{background: var(--bg-sub);}
+.plan-panel .pl-edit .pl-goal{margin: 10px 0 2px; padding: 12px; border-radius: var(--radius-sm); background: var(--bg-card); border: 1px dashed var(--border-color);}
+.plan-panel .pl-row.is-cur .pl-edit .pl-goal{background: var(--bg-sub);}
+/* 股利合計改成數字卡 */
+@media (max-width: 760px){
+    .plan-panel .pl-cfg-wrap > summary{padding: 10px 12px; align-items: flex-start;}
+    .plan-panel .pl-edit .pl-goal{padding: 10px;}
+    .plan-panel .pl-edit .pl-goal .pl-ratio{width: 100%;}
+    .plan-panel .pl-edit .pl-goal{grid-template-columns: 96px minmax(0, 1fr);}
+    .plan-panel .pl-edit .pl-goal-in{grid-template-columns: 1fr;}
+}
+.plan-panel .pl-edit .pl-goal{align-items: start;}
 
 .wr-app .brand-title{display: block;}
 
@@ -5792,11 +5821,13 @@ function planEditorHtml() {
                 <div class="pl-act"><button type="button" class="pl-ib" data-action="plan-up" data-id="${i}" ${i ? '' : 'disabled'} title="往前" aria-label="往前"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg></button><button type="button" class="pl-ib" data-action="plan-down" data-id="${i}" ${i < items.length - 1 ? '' : 'disabled'} title="往後" aria-label="往後"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><button type="button" class="pl-ib is-del" data-action="plan-del" data-id="${i}" title="從計畫移除" aria-label="從計畫移除"><svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>
             <div class="pl-main">
                 ${x.price ? `<div class="pl-meta">現價 ${px(x.price, mk)}${x.dps ? `・每股年配 ${nf(x.dps, 2)} 元` : ''}</div>` : ''}
+                <details class="pl-edit" data-pk="it:${C.a}:${x.it.sid}"${ui.plOpen.has(`it:${C.a}:${x.it.sid}`) || !(x.goal > 0) ? ' open' : ''}><summary><span class="pl-chip">${x.it.ratio > 0 ? `每月 <b>${nf(x.it.ratio, 0)}%</b>` : '<b>候補</b>'}</span><span class="pl-chip">停買：${PLAN_TYPES[x.it.type].label} <b>${x.goal > 0 ? fmtGoal(x.it.type, x.goal) : '未設定'}</b></span><span class="pl-edit-btn">${ico('edit')}<em>修改</em></span></summary>
                 <div class="pl-goal">
                     <label class="pl-f"><span>每月分配</span><div class="input-unit pl-ratio"><input type="number" class="form-input" min="0" max="100" step="5" value="${x.it.ratio || ''}" placeholder="候補" data-change="plan-ratio" data-i="${i}" aria-label="每月分配比例"><small>%</small></div></label>
                     <label class="pl-f pl-f-goal"><span>買到就停買</span><div class="pl-goal-in"><select class="form-select" data-change="plan-type" data-i="${i}" aria-label="目標類型">${Object.entries(PLAN_TYPES).map(([k, v]) => `<option value="${k}"${x.it.type === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select>
                     <div class="input-unit"><input type="number" class="form-input" min="0" step="${PLAN_TYPES[x.it.type].step}" value="${x.goal || ''}" data-change="plan-goal" data-i="${i}" aria-label="目標值"><small>${PLAN_TYPES[x.it.type].unit}</small></div></div></label>
                 </div>
+                </details>
                 <div class="pl-prog"><span class="pl-track"><span class="pl-fill${x.done ? ' is-done' : ''}" data-w="${(x.prog * 100).toFixed(1)}"></span></span>
                     <b>${nf(x.prog * 100, 0)}%</b><span class="wr-muted">目前 ${fmtGoal(x.it.type, x.cur)}／目標 ${fmtGoal(x.it.type, x.goal)}${x.need ? `・還差約 ${money(x.need)} 元` : ''}</span></div>
                 ${x.why ? `<div class="pl-why">${esc(x.why)}</div>` : ''}
@@ -5816,12 +5847,14 @@ function planEditorHtml() {
     const ratioMsg = !items.length ? '' : !rs ? '<span class="pl-ratio-sum is-warn">還沒填分配比例</span>' : Math.abs(rs - 100) < 0.01 ? '<span class="pl-ratio-sum is-ok">比例合計 100%</span>' : `<span class="pl-ratio-sum is-warn">比例合計 ${nf(rs, 0)}%，會依比例換算成 100%</span>`;
     return `<div class="panel-card plan-panel" id="plan-panel"><div class="panel-header"><span class="panel-title">存股計畫 ${acctTag(ACCT)}</span>
         <div class="panel-actions pl-chips">${items.length && (C.budget || C.yearly) ? `<span class="pl-month${C.monthDone ? ' is-ok' : ''}">${monthText(C)}</span>` : ''}${ratioMsg}</div></div>
+        <details class="pl-cfg-wrap" data-pk="cfg:${C.a}"${ui.plOpen.has(`cfg:${C.a}`) || !(P.monthly || P.yearly) ? ' open' : ''}><summary><span class="pl-cfg-sum">${P.monthly ? `每月 <b>${money(P.monthly)}</b> 元` : '每月投入<b>未設定</b>'}${P.yearly ? `・每年加碼 <b>${money(P.yearly)}</b> 元（${P.ymonth || 1} 月）` : ''}・沒買完的錢${P.carry ? `累加${P.start ? `（從 ${P.start.replace('-', '/')}）` : ''}` : '不累加'}</span><span class="pl-edit-btn">${ico('edit')}<em>修改</em></span></summary>
         <div class="pl-cfg"><label class="pl-f"><span>每月投入</span><div class="input-unit"><input type="number" class="form-input" min="0" step="1000" value="${P.monthly || ''}" placeholder="例如 20000" data-change="plan-monthly"><small>元</small></div></label>
             <label class="pl-f"><span>每年加碼</span><div class="input-unit"><input type="number" class="form-input" min="0" step="10000" value="${P.yearly || ''}" placeholder="例如年終" data-change="plan-yearly"><small>元</small></div></label>
             ${P.yearly ? `<label class="pl-f"><span>加碼月份</span><select class="form-select" data-change="plan-ymonth" aria-label="年度加碼的月份">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${P.ymonth === i + 1 ? ' selected' : ''}>${i + 1} 月</option>`).join('')}</select></label>` : ''}
             <label class="pl-f"><span>沒買完的錢</span><select class="form-select" data-change="plan-carry"><option value="0"${P.carry ? '' : ' selected'}>不累加</option><option value="1"${P.carry ? ' selected' : ''}>累加到下個月</option></select></label>
             ${P.carry ? `<label class="pl-f"><span>從哪個月開始累計</span><input type="month" class="form-input pl-start" value="${P.start || fmtD(today0()).slice(0, 7)}" data-change="plan-start" aria-label="開始累計的月份"></label>` : ''}
         </div>
+        </details>
         ${items.length ? `${goalDiv ? `<div class="pl-sum"><span>計畫內持股每年約可領 <b>${money(sumDiv)}</b> 元股利</span><span>年領股利目標合計 <b>${money(goalDiv)}</b> 元</span><span class="pl-sum-bar"><span data-w="${Math.min(100, sumDiv / goalDiv * 100).toFixed(1)}"></span></span><b>${nf(Math.min(100, sumDiv / goalDiv * 100), 0)}%</b></div>` : ''}
             <ol class="pl-list">${rowsH}</ol>` : `<p class="wr-empty-mini">「${esc(acctName(ACCT))}」還沒有存股計畫。從下面選股票加入，填「每月分配幾 %」和「買到多少就停買」；比例留空的股票是候補，有股票達標時會自動遞補上去。</p>`}
         <div class="pl-add">${opts ? `<select class="form-select" id="plan-add-sel" aria-label="選擇要加入計畫的股票">${opts}</select><button type="button" class="mini-tool-btn" data-action="plan-add">加入計畫</button>` : '<span class="wr-muted">所有股票都已在計畫中。</span>'}
@@ -5864,7 +5897,7 @@ function planAlerts() {
 /* ---------------- 畫面切換與動畫 ---------------- */
 let screen = 'board';
 let entering = false;
-const ui = { acct: (() => { try { return localStorage.getItem('sc.acct.v1') || ''; } catch { return ''; } })(), tgFilter: '', tgSort: 'dist', showClosed: false, txStock: '', txQ: '', txN: 15, k: { sid: '', per: 'd', range: 120, ma: { 5: true, 10: false, 20: true, 60: true, 120: false }, bb: false, ind: 'kd', lv: true } };
+const ui = { plOpen: new Set(), acct: (() => { try { return localStorage.getItem('sc.acct.v1') || ''; } catch { return ''; } })(), tgFilter: '', tgSort: 'dist', showClosed: false, txStock: '', txQ: '', txN: 15, k: { sid: '', per: 'd', range: 120, ma: { 5: true, 10: false, 20: true, 60: true, 120: false }, bb: false, ind: 'kd', lv: true } };
 function setScreen(name) {
     screen = name;
     $$('.screen-view').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
@@ -5924,6 +5957,7 @@ function stagger(root, sel) { if (!entering || REDUCED) return; $$(sel, root).fo
 const lightHtml = (level) => `<span class="wr-light is-${level}" aria-hidden="true"></span>`;
 const pillHtml = (level, text) => `<span class="wr-pill is-${level}">${esc(text)}</span>`;
 const ICON = {
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     wallet: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h.01"/><path d="M2 10h20"/>',
@@ -7519,13 +7553,14 @@ setTimeout(fetchStockList, 1200);
 if (db.settings.autoRefresh) { const st = staleList(); if (st.length) setTimeout(() => refreshPrices(st, { silent: true }), 300); }
 /* 開啟時順便更新除權除息預告（3 小時內抓過就不重抓；等第一次同步完成再抓） */
 setTimeout(() => { if (!refresh.busy) Promise.allSettled([fetchExDiv(), fetchMacro(), fetchEtfNav()]).then((r) => { if (r.some((x) => x.value)) { renderAll(); checkNotify(); } }); }, 2500);
+document.addEventListener('toggle', (e) => { const d = e.target; if (!d || !d.dataset || !d.dataset.pk) return; if (d.open) ui.plOpen.add(d.dataset.pk); else ui.plOpen.delete(d.dataset.pk); }, true);
 setInterval(() => renderPricePill(), 60 * 1000);
 setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 })();
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101416';
+<script>window.SC_BUILD = '202612101455';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

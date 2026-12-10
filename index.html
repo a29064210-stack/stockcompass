@@ -3877,7 +3877,13 @@ function catchupList() {
 }
 function runCatchup() {
     if (refresh.busy || document.hidden) return;
-    const l = catchupList(); if (!l.length) return;
+    const l = catchupList();
+    if (!l.length) {
+        /* 股價都是最新的，但法人資料還沒更新：背景補抓，抓完重畫 */
+        const f = db.stocks.filter((s) => s.market === 'TW' && !s.sample && instBehind(s));
+        if (f.length) Promise.allSettled(f.map((s) => fetchFund(s))).then(() => { factCache.clear(); analysisCache.clear(); renderAll(); });
+        return;
+    }
     l.forEach((s) => { catchTry[keyOf(s)] = Date.now(); });
     refreshPrices(l, { silent: true });
 }
@@ -5051,10 +5057,16 @@ function fetchFund(s, force = false) {
     const p = fetchFund0(s, force).finally(() => fundInflight.delete(k));
     fundInflight.set(k, p); return p;
 }
+/* 法人資料還沒有最近交易日（收盤後約 15:00～16:00 才公布）：距上次抓超過 30 分鐘就可以再抓 */
+function instBehind(s) {
+    const f = fundData[keyOf(s)]; if (!f || s.market !== 'TW') return false;
+    const last = f.inst && f.inst.length ? f.inst[f.inst.length - 1].d : '';
+    return !!last && last < twExpected() && Date.now() - (f.at || 0) > 30 * 60e3;
+}
 async function fetchFund0(s, force = false) {
     if (s.market !== 'TW') return;
     const k = keyOf(s); const old = fundData[k];
-    if (!force && old && Date.now() - old.at < 12 * 3600e3 && (isEtf(s) || 'margin' in old)) return; /* 舊版資料沒有融資融券時補抓一次 */
+    if (!force && old && Date.now() - old.at < 12 * 3600e3 && (isEtf(s) || 'margin' in old) && !instBehind(s)) return; /* 舊版資料沒有融資融券時補抓一次 */
     const out = { at: Date.now(), rev: old?.rev || [], inst: old?.inst || [], hold: old?.hold || [], margin: old?.margin || [], news: old?.news || [], err: [] };
     const t = today0();
     /* 五種資料同時抓，不用一個等一個 */
@@ -6138,7 +6150,7 @@ function dataStatusHtml() {
         rows.push({ name: '大盤法人', d: sd ? ymd(sd) : '—', ok: !!sd && sd >= twExp, note: sd ? (sd >= twExp ? '已是最新' : '盤後約 15:00 公告') : '還沒抓到' });
         const ids = tw.map((s) => fundData[keyOf(s)]?.inst || []).filter((a) => a.length).map((a) => a[a.length - 1].d);
         const idd = ids.length ? ids.reduce((a, b) => (a > b ? a : b)) : '';
-        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '按「更新股價」會一起抓取') : '還沒抓到' });
+        rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '收盤後約 15:00～16:00 公布，會自動補抓') : '還沒抓到' });
         rows.push({ name: '除息預告', d: exDiv.at ? `${md(new Date(exDiv.at))} ${hm(exDiv.at)}` : '—', ok: !!exDiv.at && Date.now() - exDiv.at < DAY, note: exDiv.at ? ago(exDiv.at) + '更新' : exDivErr === 'nosync' ? '要先設定雲端同步' : '還沒抓到' });
         if (tw.some(isEtf)) rows.push({ name: 'ETF 淨值', d: etfNav.at ? `${md(new Date(etfNav.at))} ${hm(etfNav.at)}` : '—', ok: !!etfNav.at && Date.now() - etfNav.at < DAY, note: etfNav.at ? ago(etfNav.at) + '更新' : '還沒抓到' });
     }
@@ -7626,7 +7638,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101519';
+<script>window.SC_BUILD = '202612101526';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

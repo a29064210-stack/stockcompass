@@ -2108,6 +2108,11 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .pl-sum{grid-template-columns: minmax(0, 1fr) auto !important; gap: 6px 10px;}
     .pl-sum > span:not(.pl-sum-bar){grid-column: 1 / -1;}
 }
+/* iOS 的月份欄位有固定的內建寬度，會撐出框外：取消原生外觀並強制跟欄寬一樣 */
+.plan-panel .pl-cfg input[type="month"]{-webkit-appearance: none; appearance: none; display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; text-align: left;}
+.plan-panel .pl-cfg input[type="month"]::-webkit-date-and-time-value{text-align: left;}
+.plan-panel .pl-cfg .form-input, .plan-panel .pl-cfg .form-select{height: 42px; box-sizing: border-box;}
+.plan-panel .pl-cfg .pl-f{overflow: hidden;}
 
 .wr-app .brand-title{display: block;}
 
@@ -7520,7 +7525,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100958';
+<script>window.SC_BUILD = '202612101416';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

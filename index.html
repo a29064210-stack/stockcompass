@@ -2142,6 +2142,9 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .plan-panel .pl-edit .pl-goal-in{grid-template-columns: 1fr;}
 }
 .plan-panel .pl-edit .pl-goal{align-items: start;}
+/* iOS 月份欄位：文字垂直置中、高度和其他欄位一致 */
+.plan-panel .pl-cfg input[type="month"]{height: 42px; line-height: 40px; padding-top: 0; padding-bottom: 0;}
+.plan-panel .pl-cfg input[type="month"]::-webkit-date-and-time-value{margin: 0; line-height: 40px; min-height: 0;}
 
 .wr-app .brand-title{display: block;}
 
@@ -7565,7 +7568,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101508';
+<script>window.SC_BUILD = '202612101512';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

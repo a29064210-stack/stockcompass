@@ -2039,6 +2039,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .k-head-row.is-segs .seg{display: flex; width: 100%;}
     .k-head-row.is-segs .seg button{flex: 1 1 0; min-width: 0; padding: 5px 4px;}
 }
+.wr-kpis + .mx-strip{margin-top: var(--sp-4, 16px);}
 
 .wr-app .brand-title{display: block;}
 
@@ -7225,7 +7226,7 @@ setInterval(() => renderPricePill(), 60 * 1000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612100809';
+<script>window.SC_BUILD = '202612100825';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

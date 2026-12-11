@@ -2323,6 +2323,13 @@ tr:hover .wr-pill{transform: none;}
 /* 導覽列用實色底：半透明時下面的文字會透出來 */
 .top-nav, [data-theme="dark"] .top-nav{background: var(--bg-card) !important;}
 @media (max-width: 760px){ .wr-tabs{background: var(--bg-card) !important;} }
+/* 手機：數字卡恢復原本的大小（改風格時被放大，卡片變得很高） */
+@media (max-width: 760px){
+    .wr-kpis .kpi-val{font-size: 20px; margin-top: 2px;}
+    .wr-kpi{padding: 10px 12px;}
+    .wr-kpi .kpi-title{font-size: 12px;}
+    .wr-kpi .kpi-sub{font-size: 11.5px;}
+}
 
 .wr-app .brand-title{display: block;}
 
@@ -7845,7 +7852,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112309';
+<script>window.SC_BUILD = '202612112315';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

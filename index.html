@@ -17,8 +17,8 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap"></noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"></noscript>
     <script>
     /* 最先執行：後面的程式如果沒完整載入或出錯，直接把原因顯示在畫面上（手機看得到） */
     window.addEventListener('error', function (e) {
@@ -2206,130 +2206,6 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .dq-total b{font-size: 16px; color: var(--text-primary); font-variant-numeric: tabular-nums;}
 @media (max-width: 760px){ .dq-list li{grid-template-columns: minmax(0, 1fr) 110px;} }
 
-/* =====================================================================
-   清爽銀行 App 風格（2026/12，使用者選定 B 方案＋淺藍）
-   - 淺灰藍底、白卡不加框線與陰影；淺藍當唯一主色；紅綠只用在漲跌
-   - 全部用黑體，數字加粗、等寬
-   - 不用漸層、彩色頂條、圖示方塊；不做滑鼠移上去浮起來的效果
-   ===================================================================== */
-:root{
-    --bg-main: #F6F9FD; --bg-card: #FFFFFF; --bg-sub: #F4F8FD; --nav-bg: rgba(255, 255, 255, 0.96);
-    --text-primary: #1C232B; --text-secondary: #4A5561; --text-muted: #6B7682;
-    --border-color: #E1E8F1; --border-subtle: #EBF0F6; --border-strong: #C9D5E3;
-    --accent: #2589E0; --accent-hover: #1F7ACB; --accent-soft: rgba(58, 155, 240, 0.12); --accent-glow: transparent;
-    --accent-gradient: #3A9BF0; --accent-fill: #3A9BF0;
-    --up: #B3352A; --down: #1E7250; --up-soft: rgba(179, 53, 42, 0.09); --down-soft: rgba(30, 114, 80, 0.09);
-    --success: #1E7250; --success-text: #1E7250; --success-soft: rgba(30, 114, 80, 0.09);
-    --warning: #A0660F; --warning-text: #8A570B; --warning-soft: rgba(160, 102, 15, 0.1);
-    --danger: #B3352A; --danger-soft: rgba(179, 53, 42, 0.09);
-    --shadow-sm: none; --shadow-md: none; --stage-shadow: none;
-    --radius-xs: 6px; --radius-sm: 8px; --radius-md: 10px; --radius-lg: 12px;
-    --focus-ring: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent);
-    --font-ui: "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-    --font-ledger: var(--font-ui);
-    --font-head: var(--font-ui);
-}
-[data-color="us"]{--up: #1E7250; --down: #B3352A; --up-soft: rgba(30, 114, 80, 0.09); --down-soft: rgba(179, 53, 42, 0.09);}
-[data-theme="dark"]{
-    --bg-main: #12171D; --bg-card: #1A2028; --bg-sub: #202833; --nav-bg: rgba(26, 32, 40, 0.96);
-    --text-primary: #E6E8E4; --text-secondary: #B4BAB5; --text-muted: #8C938F;
-    --border-color: #2C3641; --border-subtle: #242D37; --border-strong: #3E4A57;
-    --accent: #8DBBEB; --accent-hover: #A8CCF1; --accent-soft: rgba(141, 187, 235, 0.13); --accent-gradient: #4A86CF; --accent-fill: #4A86CF;
-    --up: #E0766B; --down: #5DB58C; --up-soft: rgba(224, 118, 107, 0.14); --down-soft: rgba(93, 181, 140, 0.14);
-    --success: #5DB58C; --success-text: #5DB58C; --warning: #D2A24F; --warning-text: #D2A24F; --danger: #E0766B;
-}
-[data-theme="dark"][data-color="us"]{--up: #5DB58C; --down: #E0766B; --up-soft: rgba(93, 181, 140, 0.14); --down-soft: rgba(224, 118, 107, 0.14);}
-body, body.wr-app{letter-spacing: 0; background: var(--bg-main);}
-
-/* 標題與大數字：黑體加粗 */
-h1.wr-title{font-family: var(--font-head); font-weight: 800; background: none !important; -webkit-text-fill-color: currentColor; color: var(--text-primary); letter-spacing: 0.02em;}
-.panel-title{font-family: var(--font-head); font-weight: 700; letter-spacing: 0;}
-.wr-kpis .kpi-val, .acct-tab b, .tp-price, .dv-val, .pl-sum b{font-family: var(--font-ledger); font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: lining-nums tabular-nums;}
-
-/* 卡片：白卡放在淺灰藍底上，不加框線與陰影 */
-.panel-card, .wr-card{box-shadow: none !important; border: 1px solid transparent; border-radius: var(--radius-lg);}
-.modal-box{box-shadow: 0 12px 40px rgba(28, 35, 43, 0.18) !important; border: 0; border-radius: var(--radius-lg);}
-[data-theme="dark"] .panel-card, [data-theme="dark"] .wr-card{border-color: var(--border-subtle);}
-[data-theme="dark"] .panel-card{box-shadow: none !important;}
-.panel-header{border-bottom-color: var(--border-subtle);}
-.wr-card:hover, .kpi-box:hover, .panel-card:hover{transform: none !important; box-shadow: none !important;}
-tr:hover .wr-pill{transform: none;}
-
-/* 六格數字：拿掉彩色頂條、圓形底紋和圖示方塊，只留文字與數字 */
-.wr-kpi, .kpi-box{background: var(--bg-card) !important; border: 1px solid transparent; border-radius: var(--radius-lg); box-shadow: none;}
-.wr-kpi::before, .wr-kpi::after, .kpi-box::before{display: none !important;}
-.wr-kpi-ico{display: none !important;}
-.wr-kpi .kpi-title{font-size: 13px; font-weight: 500; color: var(--text-secondary);}
-.wr-kpis .kpi-val{font-size: 28px; margin-top: 6px;}
-
-/* 頂端導覽：去掉漸層 logo 與藥丸分頁，改成底線標示目前頁 */
-.brand-logo{background: var(--accent-fill) !important; box-shadow: none !important; border-radius: var(--radius-sm);}
-.brand-box:hover .brand-logo{transform: none;}
-.brand-title{font-family: var(--font-head); font-weight: 800; letter-spacing: 0;}
-.top-nav{background: var(--nav-bg); border-bottom: 1px solid var(--border-subtle); box-shadow: none;}
-.nav-tabs, .wr-tabs{background: transparent !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; gap: 4px;}
-.wr-tab-ink{display: none !important;}
-.wr-tabs .nav-tab-btn{border-radius: 0; color: var(--text-secondary); font-weight: 500; border-bottom: 2px solid transparent; padding-left: 12px; padding-right: 12px;}
-.wr-tabs .nav-tab-btn.active{background: transparent !important; box-shadow: none !important; color: var(--text-primary); font-weight: 700; border-bottom-color: var(--accent);}
-[data-theme="dark"] .wr-tabs .nav-tab-btn.active{color: var(--text-primary);}
-
-/* 按鈕：實心藏青、無漸層無光暈 */
-.primary-btn, [data-theme="dark"] .primary-btn{background: var(--accent-fill) !important; border-color: var(--accent-fill); box-shadow: none !important; border-radius: var(--radius-sm);}
-.primary-btn:hover{background: #2589E0 !important; box-shadow: none !important;}
-[data-theme="dark"] .primary-btn:hover{background: #5A95DB !important;}
-.mini-tool-btn{border-radius: var(--radius-sm); box-shadow: none;}
-.mini-tool-btn:hover:not(:disabled){background: var(--bg-sub); border-color: var(--border-strong);}
-.form-input, .form-select{border-radius: var(--radius-sm); background: var(--bg-card);}
-
-/* 標籤：小方角，不再一顆顆藥丸 */
-.wr-pill, .tx-pill, .pl-chip, .zb-in, .dc-pend, .pl-edit-btn{border-radius: 999px !important;}
-.count-badge{border-radius: 9px;}
-
-/* 帳號卡 */
-.acct-tab{border-radius: var(--radius-lg); box-shadow: none !important;}
-.acct-tab{border-color: transparent;}
-.acct-tab.is-on{background: #EAF4FE; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) !important;}
-[data-theme="dark"] .acct-tab.is-on{background: var(--accent-soft);}
-
-/* 存股計畫目前這檔、需要關注：用左側色條取代整圈發光框 */
-.pl-row.is-cur{box-shadow: inset 3px 0 0 var(--up) !important; border-color: var(--border-color);}
-
-/* 手機底部導覽：目前頁用上方細線標示 */
-@media (max-width: 760px){
-    .wr-tabs{background: var(--nav-bg) !important; border-top: 1px solid var(--border-color) !important;}
-    .wr-tabs .nav-tab-btn{border-bottom: 0; border-top: 2px solid transparent; border-radius: 0; font-weight: 500;}
-    .wr-tabs .nav-tab-btn.active{background: transparent !important; border-top-color: var(--accent); color: var(--accent); font-weight: 700;}
-    .wr-tabs .nav-tab-btn.active .ico{transform: none;}
-    .panel-card{border-radius: var(--radius-lg);}
-    .acct-tab{border-radius: var(--radius-lg);}
-}
-.wr-kpis + .panel-card{margin-top: var(--sp-4, 16px);}
-/* 亮一點：頂端導覽與數字卡更白、主要按鈕用較亮的淺藍 */
-.top-nav{background: rgba(255, 255, 255, 0.97);}
-[data-theme="dark"] .top-nav{background: var(--nav-bg);}
-.wr-tabs .nav-tab-btn.active{color: var(--accent);}
-/* 晴空配色（使用者選定）：天空藍主色，六格數字各有淡色底，損益依漲跌用紅／綠底 */
-:root{--bg-main: #F5F8FC; --c-sky: #2272C3; --c-violet: #6553CF; --c-amber: #A9780A; --c-teal: #178A7A;}
-[data-theme="dark"]{--c-sky: #8DBBEB; --c-violet: #B3A6F2; --c-amber: #E2B64F; --c-teal: #6FCDBE;}
-.wr-kpi .kpi-title{font-weight: 700;}
-.wr-kpi .kpi-title::before{content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px;}
-.wr-kpi[data-k="wallet"]{background: color-mix(in srgb, #3A9BF0 11%, var(--bg-card)) !important;} .wr-kpi[data-k="wallet"] .kpi-title{color: var(--c-sky);}
-.wr-kpi[data-k="coins"]{background: color-mix(in srgb, #7B68EE 10%, var(--bg-card)) !important;} .wr-kpi[data-k="coins"] .kpi-title{color: var(--c-violet);}
-.wr-kpi[data-k="gift"]{background: color-mix(in srgb, #F2B705 13%, var(--bg-card)) !important;} .wr-kpi[data-k="gift"] .kpi-title{color: var(--c-amber);}
-.wr-kpi[data-k="clock"]{background: color-mix(in srgb, #20B2A0 10%, var(--bg-card)) !important;} .wr-kpi[data-k="clock"] .kpi-title{color: var(--c-teal);}
-.wr-kpi.is-up:not([data-k="clock"]){background: color-mix(in srgb, var(--up) 8%, var(--bg-card)) !important;} .wr-kpi.is-up:not([data-k="clock"]) .kpi-title{color: var(--up);}
-.wr-kpi.is-down:not([data-k="clock"]){background: color-mix(in srgb, var(--down) 9%, var(--bg-card)) !important;} .wr-kpi.is-down:not([data-k="clock"]) .kpi-title{color: var(--down);}
-.panel-title::before{content: ""; display: inline-block; width: 4px; height: 16px; border-radius: 2px; background: var(--accent-fill); margin-right: 8px; vertical-align: -2px;}
-/* 導覽列用實色底：半透明時下面的文字會透出來 */
-.top-nav, [data-theme="dark"] .top-nav{background: var(--bg-card) !important;}
-@media (max-width: 760px){ .wr-tabs{background: var(--bg-card) !important;} }
-/* 手機：數字卡恢復原本的大小（改風格時被放大，卡片變得很高） */
-@media (max-width: 760px){
-    .wr-kpis .kpi-val{font-size: 20px; margin-top: 2px;}
-    .wr-kpi{padding: 10px 12px;}
-    .wr-kpi .kpi-title{font-size: 12px;}
-    .wr-kpi .kpi-sub{font-size: 11.5px;}
-}
 
 .wr-app .brand-title{display: block;}
 
@@ -7852,7 +7728,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112315';
+<script>window.SC_BUILD = '202612112319';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

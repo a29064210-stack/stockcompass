@@ -2216,8 +2216,8 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     --bg-main: #F6F9FD; --bg-card: #FFFFFF; --bg-sub: #F4F8FD; --nav-bg: rgba(255, 255, 255, 0.96);
     --text-primary: #1C232B; --text-secondary: #4A5561; --text-muted: #6B7682;
     --border-color: #E1E8F1; --border-subtle: #EBF0F6; --border-strong: #C9D5E3;
-    --accent: #3D8BDE; --accent-hover: #2F79CB; --accent-soft: rgba(61, 139, 222, 0.1); --accent-glow: transparent;
-    --accent-gradient: #4593E3; --accent-fill: #4593E3;
+    --accent: #2589E0; --accent-hover: #1F7ACB; --accent-soft: rgba(58, 155, 240, 0.12); --accent-glow: transparent;
+    --accent-gradient: #3A9BF0; --accent-fill: #3A9BF0;
     --up: #B3352A; --down: #1E7250; --up-soft: rgba(179, 53, 42, 0.09); --down-soft: rgba(30, 114, 80, 0.09);
     --success: #1E7250; --success-text: #1E7250; --success-soft: rgba(30, 114, 80, 0.09);
     --warning: #A0660F; --warning-text: #8A570B; --warning-soft: rgba(160, 102, 15, 0.1);
@@ -2263,7 +2263,7 @@ tr:hover .wr-pill{transform: none;}
 .wr-kpis .kpi-val{font-size: 28px; margin-top: 6px;}
 
 /* 頂端導覽：去掉漸層 logo 與藥丸分頁，改成底線標示目前頁 */
-.brand-logo{background: var(--accent) !important; box-shadow: none !important; border-radius: var(--radius-sm);}
+.brand-logo{background: var(--accent-fill) !important; box-shadow: none !important; border-radius: var(--radius-sm);}
 .brand-box:hover .brand-logo{transform: none;}
 .brand-title{font-family: var(--font-head); font-weight: 800; letter-spacing: 0;}
 .top-nav{background: var(--nav-bg); border-bottom: 1px solid var(--border-subtle); box-shadow: none;}
@@ -2275,7 +2275,7 @@ tr:hover .wr-pill{transform: none;}
 
 /* 按鈕：實心藏青、無漸層無光暈 */
 .primary-btn, [data-theme="dark"] .primary-btn{background: var(--accent-fill) !important; border-color: var(--accent-fill); box-shadow: none !important; border-radius: var(--radius-sm);}
-.primary-btn:hover{background: var(--accent-hover) !important; box-shadow: none !important;}
+.primary-btn:hover{background: #2589E0 !important; box-shadow: none !important;}
 [data-theme="dark"] .primary-btn:hover{background: #5A95DB !important;}
 .mini-tool-btn{border-radius: var(--radius-sm); box-shadow: none;}
 .mini-tool-btn:hover:not(:disabled){background: var(--bg-sub); border-color: var(--border-strong);}
@@ -2288,7 +2288,7 @@ tr:hover .wr-pill{transform: none;}
 /* 帳號卡 */
 .acct-tab{border-radius: var(--radius-lg); box-shadow: none !important;}
 .acct-tab{border-color: transparent;}
-.acct-tab.is-on{background: #EEF5FD; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) !important;}
+.acct-tab.is-on{background: #EAF4FE; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) !important;}
 [data-theme="dark"] .acct-tab.is-on{background: var(--accent-soft);}
 
 /* 存股計畫目前這檔、需要關注：用左側色條取代整圈發光框 */
@@ -7830,7 +7830,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112257';
+<script>window.SC_BUILD = '202612112300';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

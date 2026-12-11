@@ -2308,6 +2308,18 @@ tr:hover .wr-pill{transform: none;}
 .top-nav{background: rgba(255, 255, 255, 0.97);}
 [data-theme="dark"] .top-nav{background: var(--nav-bg);}
 .wr-tabs .nav-tab-btn.active{color: var(--accent);}
+/* 晴空配色（使用者選定）：天空藍主色，六格數字各有淡色底，損益依漲跌用紅／綠底 */
+:root{--bg-main: #F5F8FC; --c-sky: #2272C3; --c-violet: #6553CF; --c-amber: #A9780A; --c-teal: #178A7A;}
+[data-theme="dark"]{--c-sky: #8DBBEB; --c-violet: #B3A6F2; --c-amber: #E2B64F; --c-teal: #6FCDBE;}
+.wr-kpi .kpi-title{font-weight: 700;}
+.wr-kpi .kpi-title::before{content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px;}
+.wr-kpi[data-k="wallet"]{background: color-mix(in srgb, #3A9BF0 11%, var(--bg-card)) !important;} .wr-kpi[data-k="wallet"] .kpi-title{color: var(--c-sky);}
+.wr-kpi[data-k="coins"]{background: color-mix(in srgb, #7B68EE 10%, var(--bg-card)) !important;} .wr-kpi[data-k="coins"] .kpi-title{color: var(--c-violet);}
+.wr-kpi[data-k="gift"]{background: color-mix(in srgb, #F2B705 13%, var(--bg-card)) !important;} .wr-kpi[data-k="gift"] .kpi-title{color: var(--c-amber);}
+.wr-kpi[data-k="clock"]{background: color-mix(in srgb, #20B2A0 10%, var(--bg-card)) !important;} .wr-kpi[data-k="clock"] .kpi-title{color: var(--c-teal);}
+.wr-kpi.is-up:not([data-k="clock"]){background: color-mix(in srgb, var(--up) 8%, var(--bg-card)) !important;} .wr-kpi.is-up:not([data-k="clock"]) .kpi-title{color: var(--up);}
+.wr-kpi.is-down:not([data-k="clock"]){background: color-mix(in srgb, var(--down) 9%, var(--bg-card)) !important;} .wr-kpi.is-down:not([data-k="clock"]) .kpi-title{color: var(--down);}
+.panel-title::before{content: ""; display: inline-block; width: 4px; height: 16px; border-radius: 2px; background: var(--accent-fill); margin-right: 8px; vertical-align: -2px;}
 
 .wr-app .brand-title{display: block;}
 
@@ -6241,7 +6253,7 @@ function countUp(root) {
     });
 }
 function kpiHtml(cls, icon, title, valHtml, sub, valCls = '') {
-    return `<div class="kpi-box wr-kpi ${cls}"><div class="wr-kpi-ico">${ico(icon)}</div><div class="kpi-title">${title}</div>
+    return `<div class="kpi-box wr-kpi ${cls}" data-k="${icon}"><div class="wr-kpi-ico">${ico(icon)}</div><div class="kpi-title">${title}</div>
         <div class="kpi-val ${valCls}">${valHtml}</div><div class="kpi-sub">${sub}</div></div>`;
 }
 const symHtml = (s, small = false) => `<span class="st-sym"><b>${esc(s.name || s.symbol)}</b><span class="st-code">${esc(s.symbol)}</span>${s.market === 'US' ? '<span class="st-mk">美股</span>' : ''}</span>`;
@@ -7830,7 +7842,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112300';
+<script>window.SC_BUILD = '202612112305';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

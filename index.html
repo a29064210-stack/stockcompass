@@ -5021,7 +5021,27 @@ function checkDivNews() {
     fresh.slice(0, 3).forEach(([, t, b]) => toast(`${t}：${b}`, 'success'));
     return fresh;
 }
+/* 股利發放日到了、還沒記錄的：直接跳出確認視窗，按一下就記成股利交易（選「稍後」當天不再問） */
+const DIVASK_KEY = 'sc.divask.v1'; let divAsking = false;
+async function askPaidDivs() {
+    if (divAsking || document.hidden || document.body.classList.contains('modal-open')) return;
+    const td = fmtD(today0()); const cut = fmtD(addDays(today0(), -45));
+    let asked = {}; try { asked = JSON.parse(localStorage.getItem(DIVASK_KEY) || '{}') || {}; } catch { asked = {}; }
+    const list = withAcct(null, pendingDivs).filter((p) => p.paid && (p.pay || p.ex) >= cut && asked[p.key] !== td);
+    if (!list.length) return;
+    const multi = accts().length > 1;
+    const lines = list.slice(0, 8).map((p) => `・${p.s.name || p.s.symbol}（${p.s.symbol}）${multi ? `［${acctName(p.acct)}］` : ''}：${p.type === 'cdiv' ? `每股 ${nf(p.per, 4).replace(/0+$/, '').replace(/\.$/, '')} 元 × ${nf(p.shares, 0)} 股，入帳 ${money(p.net)} 元${p.nhi ? `（已扣二代健保 ${money(p.nhi)} 元）` : ''}` : `配股 ${nf(p.add, 0)} 股`}`);
+    if (list.length > 8) lines.push(`…還有 ${list.length - 8} 筆`);
+    const total = sum(list.filter((p) => p.type === 'cdiv'), (p) => p.net);
+    divAsking = true;
+    try {
+        const ok = await confirmBox(`有 ${list.length} 筆股利已經發放`, `${lines.join('\n')}${total ? `\n\n合計約 ${money(total)} 元。要直接記錄入帳嗎？之後仍可在交易紀錄修改。` : '\n\n要直接記錄嗎？之後仍可在交易紀錄修改。'}`, '全部記錄入帳', false, '稍後再說');
+        if (ok) { const n = withAcct(null, () => acceptDiv(list.map((p) => p.key))); if (n) toast(`已記錄 ${n} 筆股利入帳`, 'success'); }
+        else { list.forEach((p) => { asked[p.key] = td; }); Object.keys(asked).forEach((k) => { if (asked[k] < cut) delete asked[k]; }); try { localStorage.setItem(DIVASK_KEY, JSON.stringify(asked)); } catch { /* 忽略 */ } toast('好，明天會再提醒；也可以到「我的存股」的待確認股利處理'); }
+    } finally { divAsking = false; }
+}
 function checkNotify() {
+    setTimeout(() => { askPaidDivs().catch(() => {}); }, 600);
     let divNews = []; try { divNews = checkDivNews(); } catch { /* 股利消息出錯不影響其他提醒 */ }
     if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
     let sent = {}; try { sent = JSON.parse(localStorage.getItem(NOTI_KEY) || '{}'); } catch { /* 忽略 */ }
@@ -7004,8 +7024,8 @@ function promptBox(title, desc, value = '', unit = '') {
         const dlg = $('#app-dialog'); const wrap = $('#app-dialog-in'); const inp = $('#app-dialog-input');
         $('#app-dialog-title').textContent = title; $('#app-dialog-desc').textContent = desc;
         wrap.hidden = false; inp.value = value; $('#app-dialog-unit').textContent = unit;
-        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg);
-        ok.textContent = '儲存'; ok.classList.remove('is-danger');
+        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg); cancel.textContent = '取消';
+        ok.textContent = '儲存'; ok.classList.remove('is-danger'); cancel.textContent = '取消';
         let settled = false;
         const done = (v) => { if (settled) return; settled = true; ok.onclick = cancel.onclick = inp.onkeydown = null; dlg._onClose = null; closeDialog(dlg); wrap.hidden = true; resolve(v); };
         ok.onclick = () => done(inp.value.trim()); cancel.onclick = () => done(null);
@@ -7014,11 +7034,11 @@ function promptBox(title, desc, value = '', unit = '') {
         dlg._onClose = () => { if (!settled) { settled = true; ok.onclick = cancel.onclick = inp.onkeydown = null; wrap.hidden = true; resolve(null); } };
     });
 }
-function confirmBox(title, desc, okText = '確定', danger = false) {
+function confirmBox(title, desc, okText = '確定', danger = false, cancelText = '取消') {
     return new Promise((resolve) => {
         const dlg = $('#app-dialog'); $('#app-dialog-in').hidden = true;
         $('#app-dialog-title').textContent = title; $('#app-dialog-desc').textContent = desc;
-        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg);
+        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg); cancel.textContent = cancelText;
         ok.textContent = okText; ok.classList.toggle('is-danger', danger);
         let settled = false;
         const done = (v) => { if (settled) return; settled = true; ok.onclick = cancel.onclick = null; dlg._onClose = null; closeDialog(dlg); resolve(v); };
@@ -7653,7 +7673,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612101542';
+<script>window.SC_BUILD = '202612112204';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

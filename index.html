@@ -2192,6 +2192,19 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .tp-mini-legend i.z-stop, .tp-mini-legend i.z-buy, .tp-mini-legend i.z-hold, .tp-mini-legend i.z-hit{width: 12px; height: 8px; border-radius: 2px;}
 .tp-mini-legend i.lg-now{width: 3px !important; height: 12px !important; border-radius: 1px; background: var(--text-primary);}
 .tp-mini-legend i.lg-cost{width: 7px !important; height: 7px !important; transform: rotate(45deg); border-radius: 0; background: var(--warning);}
+/* 股利入帳確認視窗 */
+.app-dialog-html{margin: 12px 0 4px; max-height: 55vh; overflow: auto;}
+.dq-fee{display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sub); font-size: 13px; font-weight: 700; color: var(--text-secondary);}
+.dq-fee .input-unit{width: 120px;}
+.dq-list{list-style: none; margin: 10px 0 0; padding: 0;}
+.dq-list li{display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 10px; align-items: center; padding: 10px 2px; border-bottom: 1px dashed var(--border-color);}
+.dq-name{min-width: 0; font-size: 14px;}
+.dq-name small{color: var(--text-muted); font-size: 12px;}
+.dq-calc{display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted);}
+.dq-sh{text-align: right; color: var(--up);}
+.dq-total{margin-top: 10px; text-align: right; font-size: 13px; color: var(--text-secondary);}
+.dq-total b{font-size: 16px; color: var(--text-primary); font-variant-numeric: tabular-nums;}
+@media (max-width: 760px){ .dq-list li{grid-template-columns: minmax(0, 1fr) 110px;} }
 
 .wr-app .brand-title{display: block;}
 
@@ -2525,6 +2538,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-desc">
         <div class="modal-title" id="app-dialog-title"></div>
         <div class="modal-desc" id="app-dialog-desc"></div>
+        <div class="app-dialog-html" id="app-dialog-html" hidden></div>
         <div class="input-unit app-dialog-in" id="app-dialog-in" hidden><input type="number" id="app-dialog-input" class="form-input" min="0" step="any" inputmode="decimal"><small id="app-dialog-unit"></small></div>
         <div class="modal-actions end">
             <button type="button" class="mini-tool-btn" data-dialog="cancel">取消</button>
@@ -4255,10 +4269,11 @@ function divCalendarHtml() {
         ${exDivErr === 'old' ? `<div class="wr-notice">${ico('alert')}<span>Google 端的 Code.gs 是舊版，抓不到證交所的除息預告（ETF 剛公告的除息日會漏掉）。請到「設定 → 雲端同步」下載新版 Code.gs 更新。</span></div>` : ''}
         ${notesFold('資料來源與計算方式', '除息日與金額來自證交所、櫃買中心的「除權除息預告表」與 FinMind 公開資料；ETF 公告除息日時金額常常還沒出來，會先顯示「待公告」並用上次配息估算。', '單次股利 2 萬元以上會被扣 2.11% 二代健保補充保費，預估金額已扣除；實際入帳可能另扣匯費 10 元左右。', `除息日前一天（含）還持有的股數才能領。${exDiv.at ? `官方預告更新於 ${md(new Date(exDiv.at))} ${hm(exDiv.at)}。` : ''}`)}</div>`;
 }
-function acceptDiv(keys) {
+function acceptDiv(keys, ov = {}) {
     const list = pendingDivs().filter((p) => keys.includes(p.key)); if (!list.length) return 0;
     list.forEach((p) => {
-        if (p.type === 'cdiv') db.txns.push({ id: uid(), stockId: p.s.id, acct: p.acct, type: 'cdiv', date: p.pay && p.pay <= fmtD(today0()) ? p.pay : p.ex, shares: null, price: null, fee: null, tax: null, amount: p.net, note: `自動計算：每股 ${p.per} 元 × ${p.shares} 股${p.nhi ? `，扣二代健保 ${p.nhi}` : ''}`, createdAt: Date.now() });
+        const o = ov[p.key] || {}; const amt = o.amount != null ? o.amount : p.net; const fee = o.fee > 0 ? o.fee : null;
+        if (p.type === 'cdiv') db.txns.push({ id: uid(), stockId: p.s.id, acct: p.acct, type: 'cdiv', date: p.pay && p.pay <= fmtD(today0()) ? p.pay : p.ex, shares: null, price: null, fee, tax: null, amount: amt, note: `每股 ${p.per} 元 × ${p.shares} 股 = ${p.gross}${p.nhi ? `，扣二代健保 ${p.nhi}` : ''}${fee ? `，扣匯費 ${fee}` : ''}${amt !== p.net - (fee || 0) ? `，實收 ${amt}` : ''}`, createdAt: Date.now() });
         else db.txns.push({ id: uid(), stockId: p.s.id, acct: p.acct, type: 'sdiv', date: p.ex, shares: p.add, price: null, fee: null, tax: null, amount: null, note: `自動計算：每股配 ${p.per} 元 × ${p.shares} 股`, createdAt: Date.now() });
     });
     commit();
@@ -5021,6 +5036,42 @@ function checkDivNews() {
     fresh.slice(0, 3).forEach(([, t, b]) => toast(`${t}：${b}`, 'success'));
     return fresh;
 }
+/* 股利確認視窗：列出每筆金額，可填匯費、改實收金額，再記錄入帳 */
+function confirmDivs(list, title) {
+    return new Promise((resolve) => {
+        const dlg = $('#app-dialog'); const box = $('#app-dialog-html'); $('#app-dialog-in').hidden = true;
+        const multi = accts().length > 1; const fee0 = db.settings.divRemit ?? 10;
+        const per = (v) => nf(v, 4).replace(/0+$/, '').replace(/\.$/, '');
+        $('#app-dialog-title').textContent = title;
+        $('#app-dialog-desc').textContent = '請對照存摺或券商的入帳金額，有差異可以直接修改。';
+        const hasC = list.some((p) => p.type === 'cdiv');
+        box.innerHTML = `${hasC ? `<label class="dq-fee"><span>匯費（每筆）</span><div class="input-unit"><input type="number" class="form-input" id="dq-fee" min="0" step="1" value="${fee0}" inputmode="numeric"><small>元</small></div></label>` : ''}
+            <ul class="dq-list">${list.map((p, i) => `<li><div class="dq-name"><b>${esc(p.s.name || p.s.symbol)}</b> <small>${esc(p.s.symbol)}${multi ? `・${esc(acctName(p.acct))}` : ''}</small>
+                <span class="dq-calc">${p.type === 'cdiv' ? `每股 ${per(p.per)} 元 × ${nf(p.shares, 0)} 股 = ${money(p.gross)} 元${p.nhi ? `，扣二代健保 ${money(p.nhi)}` : ''}` : `每股配 ${per(p.per)} 元 × ${nf(p.shares, 0)} 股`}</span></div>
+                ${p.type === 'cdiv' ? `<div class="input-unit dq-amt"><input type="number" class="form-input" data-i="${i}" min="0" step="1" value="${Math.max(0, p.net - fee0)}" inputmode="numeric" aria-label="實收金額"><small>元</small></div>` : `<b class="dq-sh">+${nf(p.add, 0)} 股</b>`}</li>`).join('')}</ul>
+            ${hasC ? `<div class="dq-total">實收合計 <b id="dq-total"></b> 元</div>` : ''}`;
+        box.hidden = false;
+        const amts = [...box.querySelectorAll('.dq-amt input')]; const feeIn = $('#dq-fee', box);
+        const edited = new Set();
+        const total = () => { const t = $('#dq-total', box); if (t) t.textContent = money(sum(amts, (x) => num(x.value) || 0)); };
+        amts.forEach((x) => { x.oninput = () => { edited.add(x.dataset.i); total(); }; });
+        if (feeIn) feeIn.oninput = () => { const f = Math.max(0, num(feeIn.value) || 0); amts.forEach((x) => { if (!edited.has(x.dataset.i)) x.value = Math.max(0, list[+x.dataset.i].net - f); }); total(); };
+        total();
+        const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg);
+        ok.textContent = '記錄入帳'; ok.classList.remove('is-danger'); cancel.textContent = '稍後再說';
+        let settled = false;
+        const finish = (v) => { if (settled) return; settled = true; ok.onclick = cancel.onclick = null; dlg._onClose = null; closeDialog(dlg); box.hidden = true; box.innerHTML = ''; resolve(v); };
+        ok.onclick = () => {
+            const f = feeIn ? Math.max(0, num(feeIn.value) || 0) : 0; const ov = {};
+            amts.forEach((x) => { const p = list[+x.dataset.i]; ov[p.key] = { amount: Math.max(0, Math.round(num(x.value) || 0)), fee: f }; });
+            if (feeIn && f !== fee0) { db.settings = { ...db.settings, divRemit: f }; db.settingsAt = Date.now(); }
+            finish(ov);
+        };
+        cancel.onclick = () => finish(null);
+        dlg._onClose = () => { if (!settled) { settled = true; ok.onclick = cancel.onclick = null; box.hidden = true; box.innerHTML = ''; resolve(null); } };
+        openDialog(dlg);
+    });
+}
 /* 股利發放日到了、還沒記錄的：直接跳出確認視窗，按一下就記成股利交易（選「稍後」當天不再問） */
 const DIVASK_KEY = 'sc.divask.v1'; let divAsking = false;
 async function askPaidDivs() {
@@ -5029,14 +5080,10 @@ async function askPaidDivs() {
     let asked = {}; try { asked = JSON.parse(localStorage.getItem(DIVASK_KEY) || '{}') || {}; } catch { asked = {}; }
     const list = withAcct(null, pendingDivs).filter((p) => p.paid && (p.pay || p.ex) >= cut && asked[p.key] !== td);
     if (!list.length) return;
-    const multi = accts().length > 1;
-    const lines = list.slice(0, 8).map((p) => `・${p.s.name || p.s.symbol}（${p.s.symbol}）${multi ? `［${acctName(p.acct)}］` : ''}：${p.type === 'cdiv' ? `每股 ${nf(p.per, 4).replace(/0+$/, '').replace(/\.$/, '')} 元 × ${nf(p.shares, 0)} 股，入帳 ${money(p.net)} 元${p.nhi ? `（已扣二代健保 ${money(p.nhi)} 元）` : ''}` : `配股 ${nf(p.add, 0)} 股`}`);
-    if (list.length > 8) lines.push(`…還有 ${list.length - 8} 筆`);
-    const total = sum(list.filter((p) => p.type === 'cdiv'), (p) => p.net);
     divAsking = true;
     try {
-        const ok = await confirmBox(`有 ${list.length} 筆股利已經發放`, `${lines.join('\n')}${total ? `\n\n合計約 ${money(total)} 元。要直接記錄入帳嗎？之後仍可在交易紀錄修改。` : '\n\n要直接記錄嗎？之後仍可在交易紀錄修改。'}`, '全部記錄入帳', false, '稍後再說');
-        if (ok) { const n = withAcct(null, () => acceptDiv(list.map((p) => p.key))); if (n) toast(`已記錄 ${n} 筆股利入帳`, 'success'); }
+        const ov = await confirmDivs(list, `有 ${list.length} 筆股利已經發放`);
+        if (ov) { const n = withAcct(null, () => acceptDiv(list.map((p) => p.key), ov)); if (n) toast(`已記錄 ${n} 筆股利入帳`, 'success'); }
         else { list.forEach((p) => { asked[p.key] = td; }); Object.keys(asked).forEach((k) => { if (asked[k] < cut) delete asked[k]; }); try { localStorage.setItem(DIVASK_KEY, JSON.stringify(asked)); } catch { /* 忽略 */ } toast('好，明天會再提醒；也可以到「我的存股」的待確認股利處理'); }
     } finally { divAsking = false; }
 }
@@ -7036,7 +7083,7 @@ function promptBox(title, desc, value = '', unit = '') {
 }
 function confirmBox(title, desc, okText = '確定', danger = false, cancelText = '取消') {
     return new Promise((resolve) => {
-        const dlg = $('#app-dialog'); $('#app-dialog-in').hidden = true;
+        const dlg = $('#app-dialog'); $('#app-dialog-in').hidden = true; $('#app-dialog-html').hidden = true;
         $('#app-dialog-title').textContent = title; $('#app-dialog-desc').textContent = desc;
         const ok = $('[data-dialog=ok]', dlg), cancel = $('[data-dialog=cancel]', dlg); cancel.textContent = cancelText;
         ok.textContent = okText; ok.classList.toggle('is-danger', danger);
@@ -7525,8 +7572,8 @@ const actions = {
         db.settings = { ...db.settings, divEst: m }; db.settingsAt = Date.now(); commit();
         toast(n > 0 ? '已更新配息金額' : '已清除，改回依上次配息估算', 'success');
     },
-    'div-accept': (k) => { const n = acceptDiv([k]); if (n) toast('已記錄股利入帳', 'success'); },
-    'div-accept-all': async () => { const ks = withAcct(screen === 'hold' ? viewAcct() : null, pendingDivs).map((p) => p.key); if (!await confirmBox(`全部確認 ${ks.length} 筆股利？`, '會依除息日前的持股自動記成股利交易，之後仍可在交易紀錄修改或刪除。', '全部確認')) return; const n = acceptDiv(ks); toast(`已記錄 ${n} 筆股利`, 'success'); },
+    'div-accept': async (k) => { const l = withAcct(null, pendingDivs).filter((p) => p.key === k); if (!l.length) return; const ov = await confirmDivs(l, '確認股利入帳'); if (!ov) return; const n = withAcct(null, () => acceptDiv([k], ov)); if (n) toast('已記錄股利入帳', 'success'); },
+    'div-accept-all': async () => { const l = withAcct(screen === 'hold' ? viewAcct() : null, pendingDivs); if (!l.length) return; const ov = await confirmDivs(l, `確認 ${l.length} 筆股利入帳`); if (!ov) return; const n = withAcct(null, () => acceptDiv(l.map((p) => p.key), ov)); toast(`已記錄 ${n} 筆股利`, 'success'); },
     'div-ignore': (k) => { db.settings.divIgnored = [...new Set([...(db.settings.divIgnored || []), k])]; db.settingsAt = Date.now(); commit(); toast('已忽略這筆股利'); },
     'plan-add': () => { const sid = $('#plan-add-sel')?.value; if (!sid) return; const P = planOf(); const used = sum(P.items, (x) => x.ratio || 0); P.items.push({ sid, type: 'div', goal: PLAN_TYPES.div.def, ratio: used < 100 ? 100 - used : null }); savePlan(P); toast(used < 100 ? `已加入計畫，分配 ${100 - used}%，請設定停買目標` : '已加入為候補，有股票達標時會自動遞補', 'success'); },
     'acct-tab-go': (id) => { ui.acct = id || ''; try { localStorage.setItem('sc.acct.v1', ui.acct); } catch { /* 忽略 */ } setScreen('hold'); setTimeout(() => $('#plan-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); },
@@ -7673,7 +7720,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112204';
+<script>window.SC_BUILD = '202612112208';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

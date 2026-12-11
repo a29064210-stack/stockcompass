@@ -4169,12 +4169,19 @@ function pendingDivs() {
         const dd = divData[keyOf(s)]; if (!dd || !dd.rows) return;
         const tx = txnsOf(s.id); if (!tx.length) return;
         const kx = ac === first ? '' : '@' + ac;
+        /* 把已記錄的現金股利對應到最接近的那一次配息（看發放日），月配 ETF 才不會把上個月的入帳當成這個月的 */
+        const evs = dd.rows.filter((r) => r.cash > 0 && r.d <= today);
+        const matched = new Set();
+        tx.filter((t) => t.type === 'cdiv').sort((a, b) => a.date.localeCompare(b.date)).forEach((t) => {
+            let best = null, bd = 1e9;
+            evs.forEach((r) => { if (matched.has(r.d)) return; if (t.date < fmtD(addDays(parseD(r.d), -10))) return; const ref = r.pd || r.d; const d = Math.abs(daysFrom(parseD(t.date), parseD(ref))); if (d < bd && d <= 75) { bd = d; best = r; } });
+            if (best) matched.add(best.d);
+        });
         dd.rows.forEach((r) => {
             if (r.cash > 0 && r.d <= today) {
                 const key = `${s.id}:c:${r.d}${kx}`; if (ign.has(key)) return;
                 const sh = sharesOn(s.id, r.d); if (!sh) return;
-                const lo = fmtD(addDays(parseD(r.d), -10)), hi = fmtD(addDays(parseD(r.d), 75));
-                if (tx.some((t) => t.type === 'cdiv' && t.date >= lo && t.date <= hi)) return;
+                if (matched.has(r.d)) return;
                 const gross = Math.floor(sh * r.cash);
                 const nhi = gross >= 20000 ? Math.round(gross * NHI_RATE) : 0;
                 out.push({ key, s, acct: ac, type: 'cdiv', ex: r.d, pay: r.pd, per: r.cash, shares: sh, gross, nhi, net: gross - nhi, paid: !r.pd || r.pd <= today });
@@ -7720,7 +7727,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112217';
+<script>window.SC_BUILD = '202612112222';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

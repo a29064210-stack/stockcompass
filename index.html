@@ -5703,7 +5703,7 @@ async function fetchLive(force) {
             c.push({ d: lv.d, o: lv.o, h: lv.h, l: lv.l, c: lv.p, v, lv: 1 }); saved++; /* lv：即時報價補的，等正式資料取代 */
         });
         if (saved) savePrices();
-        liveAt = Date.now(); analysisCache.clear(); renderAll();
+        liveAt = Date.now(); analysisCache.clear(); renderAll(); checkNotify(); /* 盤中即時股價更新後也檢查停損、停利、買點 */
         /* 試算表的持股總覽也換成最新股價（最多每 5 分鐘一次） */
         if (syncOn() && Date.now() - (sync.liveSyncAt || 0) > 5 * 60e3) { sync.liveSyncAt = Date.now(); scheduleSync(3000); }
     }
@@ -7720,7 +7720,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112208';
+<script>window.SC_BUILD = '202612112217';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

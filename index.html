@@ -2320,6 +2320,9 @@ tr:hover .wr-pill{transform: none;}
 .wr-kpi.is-up:not([data-k="clock"]){background: color-mix(in srgb, var(--up) 8%, var(--bg-card)) !important;} .wr-kpi.is-up:not([data-k="clock"]) .kpi-title{color: var(--up);}
 .wr-kpi.is-down:not([data-k="clock"]){background: color-mix(in srgb, var(--down) 9%, var(--bg-card)) !important;} .wr-kpi.is-down:not([data-k="clock"]) .kpi-title{color: var(--down);}
 .panel-title::before{content: ""; display: inline-block; width: 4px; height: 16px; border-radius: 2px; background: var(--accent-fill); margin-right: 8px; vertical-align: -2px;}
+/* 導覽列用實色底：半透明時下面的文字會透出來 */
+.top-nav, [data-theme="dark"] .top-nav{background: var(--bg-card) !important;}
+@media (max-width: 760px){ .wr-tabs{background: var(--bg-card) !important;} }
 
 .wr-app .brand-title{display: block;}
 
@@ -7842,7 +7845,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112305';
+<script>window.SC_BUILD = '202612112309';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

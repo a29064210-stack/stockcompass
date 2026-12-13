@@ -2253,6 +2253,17 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 }
 .bc-table td small + b, .bc-table td small + span{display: inline-block; margin-top: 6px;} .bc-ytd{margin-top: 6px;}
 .wr-detail-grid small em{font-style: normal; font-weight: 700;}
+/* 回測：訊號驗證與月營收規則 */
+.bt-b{stroke: var(--success); fill: none; stroke-width: 2;}
+.bt-legend i.b{background: var(--success);}
+.bt-h{display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 0.95rem; margin: 14px 0 8px;}
+.bt-h .wr-muted{font-weight: 400; font-size: 0.78rem;}
+#bt-panel > .bt-h:first-of-type{margin-top: 4px;}
+.bt-sum{display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 10px 12px; border-radius: 10px; background: var(--bg-sub); margin-bottom: 8px;}
+.bt-sum.is-up b{color: var(--success-text);} .bt-sum.is-down b{color: var(--danger);} .bt-sum.is-flat b{color: var(--warning-text);}
+.bt-sum span{font-size: 0.82rem; color: var(--text-secondary);}
+.bt-sig tr.is-base td{border-top: 1px dashed var(--border-color); color: var(--text-secondary);}
+#bt-panel .bt-kpis{grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));}
 
 .wr-app .brand-title{display: block;}
 
@@ -3800,7 +3811,7 @@ async function fetchJson0(url) {
             fmDown = 0;
             const j = await fetchJson1(stripToken(url));
             fmNoToken = true;
-            if (!fmTokWarned) { fmTokWarned = true; toast('這台裝置的 FinMind Token 好像失效了（可能重新產生過），先改用不帶 Token 的方式抓取。請到 FinMind 網站複製最新的 Token，貼到「設定」。', 'warning'); }
+            if (!fmTokWarned) { fmTokWarned = true; toast('FinMind Token 可能失效，已改用免 Token 方式抓取。請到 FinMind 網站複製新的 Token，貼到「設定」。', 'warning'); }
             return j;
         }
     } finally { fmFree(); }
@@ -4323,7 +4334,7 @@ function divCalendarHtml() {
             : `<p class="wr-empty-mini">${hasData || exDiv.at ? '目前沒有已公告、還沒除息或還沒發放的股利。' : '還沒有配息資料，按「更新股價」會一起抓取。'}</p>`}
         <div class="dc-status">${exDiv.at ? `官方除息預告：${md(new Date(exDiv.at))} ${hm(exDiv.at)} 更新・你的股票有 ${(exDiv.rows || []).length} 筆` : '官方除息預告：還沒抓到'}${exDivErr && exDivErr !== 'old' ? `<span class="dc-err">・${esc(exDivErr)}</span>` : ''}<button type="button" class="link-btn" data-action="exdiv-refresh">重新抓取</button></div>
         ${exDivErr === 'old' ? `<div class="wr-notice">${ico('alert')}<span>Google 端的 Code.gs 是舊版，抓不到證交所的除息預告（ETF 剛公告的除息日會漏掉）。請到「設定 → 雲端同步」下載新版 Code.gs 更新。</span></div>` : ''}
-        ${notesFold('資料來源與計算方式', '除息日與金額來自證交所、櫃買中心的「除權除息預告表」與 FinMind 公開資料；ETF 公告除息日時金額常常還沒出來，會先顯示「待公告」並用上次配息估算。', '單次股利 2 萬元以上會被扣 2.11% 二代健保補充保費，預估金額已扣除；實際入帳可能另扣匯費 10 元左右。', `除息日前一天（含）還持有的股數才能領。${exDiv.at ? `官方預告更新於 ${md(new Date(exDiv.at))} ${hm(exDiv.at)}。` : ''}`)}</div>`;
+        ${notesFold('資料來源與計算方式', '<b>來源</b>：證交所、櫃買中心的除權除息預告表與 FinMind', '<b>待公告</b>：ETF 先公布除息日、金額晚點才出來，這段期間用上次配息估算', '<b>二代健保</b>：單次 2 萬元以上扣 2.11%，預估金額已扣除；另可能扣匯費約 10 元', `<b>能領的股數</b>：除息日前一天（含）還持有的股數。${exDiv.at ? `官方預告更新於 ${md(new Date(exDiv.at))} ${hm(exDiv.at)}。` : ''}`)}</div>`;
 }
 function acceptDiv(keys, ov = {}) {
     const list = pendingDivs().filter((p) => keys.includes(p.key)); if (!list.length) return 0;
@@ -4603,7 +4614,7 @@ function advice(s) {
         else if (an.score <= -40) { sc -= 2; cons.push(`技術面${an.verdict}（${an.score}），${an.sig.filter((x) => x.t === 'bear').slice(0, 2).map((x) => x.title).join('、')}`); }
         else if (an.score <= -15) { sc -= 1; cons.push(`技術面${an.verdict}（${an.score}）`); }
         const m20 = I.ma[20][i], m60 = I.ma[60][i], m60o = I.ma[60][i - 10];
-        if (m60 != null && price < m60 && m60o && m60 < m60o) { sc -= 1; cons.push('股價在下彎的季線之下，下跌趨勢還沒結束，別急著接'); }
+        if (m60 != null && price < m60 && m60o && m60 < m60o) { sc -= 1; cons.push('股價在下彎的季線之下，跌勢未止，別急著接'); }
         const hot = (I.rsi[i] >= 75) || (I.K[i] > 85 && m20 && price > m20 * 1.08);
         if (hot) { sc -= 1; cons.push(`短線過熱（RSI ${nf(I.rsi[i], 0)}、離月線 ${nf((price - m20) / m20 * 100, 1)}%），追高風險大，等拉回`); }
         else if (m20 && price >= m20 && price <= m20 * 1.03 && an.trend === '上升趨勢') { sc += 1; pros.push('上升趨勢中拉回到月線附近，是相對好的買點'); }
@@ -4650,7 +4661,7 @@ function adviceBoxHtml(s, a, compact = false) {
         ${a.pros.length || a.cons.length ? `<div class="adv-cols${compact ? ' is-compact' : ''}${!a.cons.length || !a.pros.length ? ' is-one' : ''}">
             ${a.pros.length ? `<ul class="adv-list is-pro">${a.pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             ${a.cons.length ? `<ul class="adv-list is-con">${a.cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-        <details class="adv-more"><summary>判斷規則</summary><p class="adv-note">「＋」是有利買進的因素、「－」是不利的因素。系統依目標價與技術指標的規則自動判斷，僅供參考，不構成投資建議。</p></details></div>`;
+        <details class="adv-more"><summary>判斷規則</summary>${notes('「＋」有利買進、「－」不利買進', '依目標價與技術指標規則自動判斷', '僅供參考，不構成投資建議')}</details></div>`;
 }
 function advicePanel(rows) {
     const list = rows.map((r) => ({ r, a: advice(r.s) })).sort((x, y) => y.a.rank - x.a.rank || y.a.score - x.a.score);
@@ -4838,7 +4849,7 @@ async function syncNow(opts = {}) {
         if (gotQ && applyCloudQuotes(gotQ)) { analysisCache.clear(); ensureAuto(); renderAll(); }
         { const miss = db.stocks.filter((x) => (!candlesOf(x) || prices[keyOf(x)].cloud || candlesOf(x).length < 5) && !fetchErr[keyOf(x)]); if (miss.length && !refresh.busy) setTimeout(() => refreshPrices(miss, { silent: true }), 300); } /* 換電腦或手機第一次載入：自動抓股價 */
         sync.serverVer = Number(res.version) || 1;
-        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 還是舊版，部分功能（FinMind 抓不到時改由 Google 代抓股價、K 線當日走勢、美股資料、ETF 折溢價、官方除息預告）用不到。請到「設定 → 雲端同步」看更新步驟', 'warning'); }
+        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 是舊版，即時股價、美股、ETF 折溢價、除息預告等功能無法使用。更新步驟請看「設定 → 雲端同步」', 'warning'); }
         if (opts.toast) toast(opts.toast, 'success');
     } catch (e) {
         if (!e || !e.quiet) {
@@ -4897,18 +4908,18 @@ function syncPanelHtml() {
             <li>按上面的「下載 Code.gs」，把檔案內容<b>全部貼上</b>取代編輯器原本的內容，按「儲存」。</li>
             <li>右上角「部署」→「新增部署作業」→ 類型選「<b>網頁應用程式</b>」，執行身分「我」、具有存取權的使用者「<b>所有人</b>」→「部署」，依畫面授權。</li>
             <li>複製「網頁應用程式」網址（結尾是 <code>/exec</code>），貼到上面的「同步網址」，自訂一組同步密碼，按「連線並同步」。</li>
-            <li>在另一台電腦使用時：打開 StockCompass →「設定」，貼上<b>同一個網址、同一組密碼</b>，資料就會出現。手機請看下方「用手機開啟 StockCompass」。</li>
+            <li>另一台電腦：打開 StockCompass →「設定」，貼上<b>同一個網址、同一組密碼</b>即可。手機請看下方「用手機開啟」。</li>
         </ol>${on ? '</details>' : ''}
         ${IN_GAS ? '' : `<details class="sync-howto"${on ? '' : ' hidden'}><summary>用手機開啟 StockCompass</summary><ol class="sync-steps">
             <li>打開剛才的 Apps Script 編輯器，左邊「檔案」旁按「＋」→「<b>HTML</b>」，檔名輸入 <code>index</code>（不用打 .html）。</li>
             <li>用記事本打開 <b>StockCompass.html</b>，全選複製，<b>整段貼上</b>取代 index 裡原本的內容，按「儲存」。</li>
             <li>「部署」→「管理部署作業」→ 鉛筆圖示 →「版本」選<b>新版本</b>→「部署」。網址不會變。</li>
             <li>按上面的「<b>複製手機用網址</b>」，傳到手機（例如 LINE 傳給自己）打開，輸入同一組同步密碼就能用。</li>
-            <li>想像 App 一樣開啟：iPhone 用 Safari 開啟後按「分享」→「加入主畫面」；Android 用 Chrome 開啟後按右上角「⋮」→「加到主畫面」。</li>
-        </ol>${notes('之後 StockCompass 有新版本時，記得也把新的內容貼到 index 並部署新版本，手機看到的才會是新版。', '網址打開後畫面最上方會有一行 Google 的提示文字，這是 Google 網頁應用程式的固定提示，不影響使用。')}</details>`}
-        ${notesFold('同步怎麼運作', '連線後，每次新增、修改、刪除都會自動存到試算表；每分鐘和切回 StockCompass 時，會自動取回在其他手機或電腦上的修改。',
-            '兩個裝置改到同一筆資料時，以最後修改的為準；兩邊各自新增的資料都會保留。',
-            '試算表裡有「持股總覽」、各帳號的「持股・帳號名稱」、「股票」「交易」「已刪除」等工作表。持股表只供查看；新增或修改股票與交易，請在 StockCompass 裡操作（手機、電腦都可以），直接改試算表不會生效。Google 試算表會自動保留版本紀錄，誤刪時可以還原。',
+            <li>加到主畫面：iPhone 用 Safari「分享」→「加入主畫面」；Android 用 Chrome「⋮」→「加到主畫面」。</li>
+        </ol>${notes('有新版本時，要重新貼到 index 並部署新版本，手機才會更新', '畫面最上方的 Google 提示文字是固定顯示，不影響使用')}</details>`}
+        ${notesFold('同步怎麼運作', '<b>自動存</b>：新增、修改、刪除都會馬上存到試算表', '<b>自動取回</b>：每分鐘和切回 App 時，取回其他裝置的修改',
+            '<b>衝突</b>：兩邊改同一筆時以最後修改為準；各自新增的都會保留',
+            '<b>試算表內容</b>：持股總覽、各帳號持股、股票、交易、已刪除', '<b>只能看、不要改</b>：直接改試算表不會生效，請在 App 裡修改', '<b>誤刪</b>：可用 Google 試算表的版本紀錄還原',
             '忘記同步密碼：在 Apps Script 編輯器執行 <code>resetPassword</code>，再用新密碼重新連線。')}
     </div>`;
 }
@@ -5037,7 +5048,7 @@ function sellBoxHtml(s, a, compact = false) {
         ${a.pros.length || a.cons.length ? `<div class="adv-cols${compact ? ' is-compact' : ''}${!a.cons.length || !a.pros.length ? ' is-one' : ''}">
             ${a.cons.length ? `<ul class="adv-list is-con">${a.cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             ${a.pros.length ? `<ul class="adv-list is-pro">${a.pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-        <details class="adv-more"><summary>判斷規則</summary><p class="adv-note">「－」是賣出理由、「＋」是續抱理由。賣出建議只會在「高於損益兩平價（有賺錢）」時出現；${db.settings.stopStyle === 'strict' ? '你選的是嚴格停損，跌破停損價會建議認賠。' : '目前是存股模式，跌破停損價也不會建議認賠賣出。'}移動停利＝持有期間最高收盤往下 ${nf(Number(db.settings.trailPct) || 15, 0)}%，出場價一定高於成本。僅供參考，不構成投資建議。</p></details></div>`;
+        <details class="adv-more"><summary>判斷規則</summary>${notes('「－」是賣出理由、「＋」是續抱理由', '只在<b>有賺錢</b>（高於損益兩平價）時才建議賣出', db.settings.stopStyle === 'strict' ? '你選的是<b>嚴格停損</b>：跌破停損價會建議認賠' : '目前是<b>存股模式</b>：跌破停損價也不建議認賠', `<b>移動停利</b>：從持有期間最高收盤回落 ${nf(Number(db.settings.trailPct) || 15, 0)}%，出場價一定高於成本`, '僅供參考，不構成投資建議')}</details></div>`;
 }
 function sellPanel(rows) {
     /* 一檔股票一列：多帳號時把各帳號的建議並排；不用動作的股票收在「其餘」裡 */
@@ -5660,7 +5671,7 @@ function marginCtx(s) {
 /* 所有「價格與技術面以外」的因素，買賣建議與綜合分析共用同一份：cat 是分類 */
 const factCache = new Map();
 function allFactors(s) {
-    const c = candlesOf(s); const kk = keyOf(s) + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + (c ? c.length + c[c.length - 1].d + c[c.length - 1].c : 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + (s.symbol);
+    const c = candlesOf(s); const kk = keyOf(s) + '|' + (basicData[keyOf(s)]?.at || 0) + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + (c ? c.length + c[c.length - 1].d + c[c.length - 1].c : 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + (s.symbol);
     if (factCache.has(kk)) return factCache.get(kk);
     if (factCache.size > 400) factCache.clear();
     const out = allFactors0(s); factCache.set(kk, out); return out;
@@ -5676,6 +5687,14 @@ function allFactors0(s) {
         else if (ds.payout != null && ds.payout <= 70 && (ds.yoy == null || ds.yoy >= 0)) add('fund', 1, 0.5, `配息率 ${nf(ds.payout, 0)}%，獲利足以支撐配息`);
         if (ds.yoy != null && ds.yoy <= -20) add('fund', -1, 1, `近四季每股盈餘年減 ${nf(-ds.yoy, 0)}%（${nf(ds.eps, 2)} 元）`);
         else if (ds.yoy != null && ds.yoy >= 15) add('fund', 1, 0.5, `近四季每股盈餘年增 ${nf(ds.yoy, 0)}%（${nf(ds.eps, 2)} 元）`);
+    }
+    const BC = basicCheck(s);
+    if (BC) {
+        const bad = BC.rev.years.filter((x) => x.g <= 0);
+        if (BC.rev.ok === true) add('fund', 1, 0.5, `近 3 年營收每年成長（${BC.rev.years.map((x) => pct(x.g, 0)).join('、')}）`);
+        else if (BC.rev.ok === false) add('fund', -1, 0.5, `近 3 年營收有衰退：${bad.map((x) => `${x.y} 年 ${pct(x.g, 0)}`).join('、')}`);
+        if (BC.fcf.ok === true) add('fund', 1, 0.5, `${BC.fcf.last.y} 年自由現金流 ${yi(BC.fcf.last.fcf)}，本業有賺到現金`);
+        else if (BC.fcf.ok === false) add('fund', -1, 1, `${BC.fcf.last.y} 年自由現金流為負（${yi(BC.fcf.last.fcf)}），配息或擴產要靠借錢或存款`);
     }
     const fr = fillRecord(s);
     if (fr && fr.n >= 3) {
@@ -5704,7 +5723,7 @@ function allFactors0(s) {
 }
 function compositeOf(s) {
     if (s.market !== 'TW') return null;
-    const k = keyOf(s) + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + JSON.stringify(tp(s));
+    const k = keyOf(s) + '|' + (basicData[keyOf(s)]?.at || 0) + '|' + (bt.res && bt.res.sid === s.id ? bt.res.to : '') + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + JSON.stringify(tp(s));
     if (ctxCache.has(k)) return ctxCache.get(k);
     const an = analysisOf(s); const adv = advice(s); if (!an || adv.key === 'na') return null;
     const F = allFactors(s); const etf = isEtf(s);
@@ -5728,7 +5747,8 @@ function compositeOf(s) {
     const tw = new Date(Date.now() + 8 * 3600e3); const dow = tw.getUTCDay(), hm2 = tw.getUTCHours() * 60 + tw.getUTCMinutes();
     const openToday = dow >= 1 && dow <= 5 && hm2 < 13 * 60 + 30; /* 台北時間平日收盤前才說「今天」 */
     const shockTxt = U && U.level === 'high' && U.shock < 0 ? `${openToday ? '今天' : '下個交易日'}開盤可能受影響，可以等盤中再決定。` : '';
-    const concl = `${said}。${adv.summary}${shockTxt}`;
+    const BB = btBrief(s); const btTxt = BB ? (BB.ok ? '回測顯示技術訊號在這檔有參考價值。' : BB.bad ? '回測顯示技術訊號在這檔不準，技術面請少看。' : '') : '';
+    const concl = `${said}。${adv.summary}${shockTxt}${btTxt}`;
     const out = { sc, adv, an, parts, NAME, F, U, I, M, concl, etf, verdict: adv.text, vcls: sc >= 12 ? 'is-up' : sc <= -12 ? 'is-down' : 'is-flat' };
     ctxCache.set(k, out); return out;
 }
@@ -5933,7 +5953,7 @@ function divTaxHtml() {
             <td class="num"><b>${money(inc)}</b></td><td class="num is-ok">${money(Math.min(80000, inc * 0.085))}</td><td class="num">${o.bond ? money(o.bond) : '—'}</td></tr>`; };
             const y0 = rows[0].y; const cur = rows.filter((o) => o.y === y0); const old = rows.filter((o) => o.y !== y0);
             return `<tbody>${cur.map(row).join('')}</tbody>${restBody('tax', old.map(row), `看往年（${[...new Set(old.map((o) => o.y))].join('、')}）`)}`; })()}</table></div>
-        ${notesFold('怎麼算、上限多少', '股利所得＝實際入帳＋二代健保（補充保費是另外扣的，不是稅）＋配股面額（每配 1 股算 10 元）。', '合併計稅可用股利所得的 8.5% 抵減稅額，<b>每一申報戶</b>上限 8 萬元；兩個帳號如果同一戶報稅，請加總後再看上限。也可選擇分開計稅 28%，以國稅局試算為準。', 'ETF 的配息不一定全是股利所得（可能含利息、收益平準金）；債券 ETF 配息屬利息所得，另列在最右欄。實際金額請以扣繳憑單為準。')}</div>`;
+        ${notesFold('怎麼算、上限多少', '<b>股利所得</b>＝實際入帳＋二代健保＋配股面額（每股 10 元）', '<b>合併計稅</b>：可抵減 8.5%，<b>每一申報戶</b>上限 8 萬元（同戶的帳號要加總）', '<b>分開計稅</b>：單一稅率 28%，哪個划算以國稅局試算為準', '<b>ETF</b>：配息可能含利息、收益平準金；債券 ETF 屬利息所得，列在最右欄', '實際金額以扣繳憑單為準')}</div>`;
 }
 function returnsHtml(rows) {
     const TX = txAll(); if (!TX.length) return '';
@@ -5953,62 +5973,121 @@ function returnsHtml(rows) {
         <div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>年度</th><th class="num">買進金額</th><th class="num">賣出金額</th><th class="num">已實現損益</th><th class="num">現金股利</th></tr></thead><tbody>
             ${years.map((y) => `<tr><td><b>${y}</b></td><td class="num">${money(-sum(flows.filter((f) => f.y === y && f.k === 'buy'), (f) => f.v))}</td><td class="num">${money(sum(flows.filter((f) => f.y === y && f.k === 'sell'), (f) => f.v))}</td>
                 <td class="num ${upCls(realizedBy[y] || 0)}">${smoney(realizedBy[y] || 0)}</td><td class="num"><b>${money(sum(flows.filter((f) => f.y === y && f.k === 'div'), (f) => f.v))}</b></td></tr>`).join('')}</tbody></table></div>
-        ${notesFold('數字怎麼看', '年化報酬率（XIRR）把每筆買進、賣出、股利的時間都算進去，比「總報酬 ÷ 年數」更準；持有時間不到一年時數字會被放大，參考就好。', '股利所得需併入綜合所得申報，可用上表的「現金股利」核對扣繳憑單。')}</div>`;
+        ${notesFold('數字怎麼看', '<b>年化報酬（XIRR）</b>：算進每筆買賣與股利的時間，比「總報酬 ÷ 年數」準', '未滿 1 年不計年化，避免短期數字被放大', '上表的「現金股利」可用來核對扣繳憑單')}</div>`;
 }
 
 /* ---------------- 回測：用過去股價驗證技術面買賣規則 ---------------- */
 const bt = { sid: '', running: false, res: null, prog: 0 };
+/* 月營收「當時已公布」的年增率：每月 10 日前公布上個月營收，回測時只能用到那天為止看得到的資料 */
+function revYoyAt(rev, d) {
+    if (!rev || !rev.length) return null;
+    const dt = parseD(d); let y = dt.getFullYear(), m = dt.getMonth() + 1; /* 當月已公布的是上個月；10 日前保守再往前一個月 */
+    m -= dt.getDate() > 10 ? 1 : 2; while (m < 1) { m += 12; y--; }
+    const cur = rev.find((x) => x.y === y && x.m === m), ly = rev.find((x) => x.y === y - 1 && x.m === m);
+    return cur && ly ? (cur.v - ly.v) / ly.v * 100 : null;
+}
+const BT_FWD = 20; /* 訊號驗證看 20 個交易日（約 1 個月）後的漲跌 */
+const BT_BUCKETS = [['偏多', (v) => v >= 40], ['略偏多', (v) => v >= 15 && v < 40], ['中性', (v) => v > -15 && v < 15], ['略偏空', (v) => v > -40 && v <= -15], ['偏空', (v) => v <= -40]];
 async function runBacktest(s) {
     const c = adjCandles(s); if (!c || c.length < 200) { toast('至少需要 200 天的股價資料才能回測', 'warning'); return; }
     bt.sid = s.id; bt.running = true; bt.res = null; bt.prog = 0; renderKline();
     const start = Math.max(120, c.length - 480), trail = (Number(db.settings.trailPct) || 15) / 100;
-    let pos = null, cash = 1, peak = 0; const trades = []; const eq = []; let maxEq = 1, mdd = 0;
+    const rev = s.market === 'TW' && !isEtf(s) ? (fundData[keyOf(s)]?.rev || []) : [];
+    /* 兩套規則同時模擬：A 只看技術面；B 技術面＋當時最新月營收年增為正才買 */
+    const mk0 = () => ({ pos: null, cash: 1, peak: 0, trades: [], eq: [], maxEq: 1, mdd: 0 });
+    const A = mk0(), B = mk0(); const scs = [], yoys = [];
+    const step = (S, buyOk, a, px0, d, I, j) => {
+        if (!S.pos) {
+            if (buyOk) { S.pos = { in: px0, d, sh: S.cash / px0 }; S.peak = px0; S.cash = 0; }
+        } else {
+            S.peak = Math.max(S.peak, px0);
+            let why = '';
+            if (px0 <= S.pos.in * 0.85) why = '跌破停損（-15%）';
+            else if (px0 > S.pos.in * 1.02 && px0 <= S.peak * (1 - trail) && S.peak > S.pos.in * 1.1) why = `移動停利（高點回落 ${nf(trail * 100, 0)}%）`;
+            else if (a.score <= -40) why = '技術面轉為偏空';
+            if (why) { S.cash = S.pos.sh * px0 * (1 - 0.004); S.trades.push({ in: S.pos.d, out: d, pin: S.pos.in, pout: px0, r: (px0 * (1 - 0.004)) / S.pos.in - 1, why }); S.pos = null; }
+        }
+        const e = S.pos ? S.pos.sh * px0 : S.cash; S.eq.push(e); S.maxEq = Math.max(S.maxEq, e); S.mdd = Math.min(S.mdd, e / S.maxEq - 1);
+    };
     for (let i = start; i < c.length; i++) {
         if ((i - start) % 25 === 0) { bt.prog = (i - start) / (c.length - start); const el = $('#bt-prog'); if (el) el.style.width = (bt.prog * 100).toFixed(0) + '%'; await new Promise((r) => setTimeout(r, 0)); }
         const a = analyze(c.slice(0, i + 1), s.market); const px0 = c[i].c; const I = a.I, j = I.C.length - 1;
-        if (!pos) {
-            if (a.score >= 15 && a.trend !== '下降趨勢' && (I.rsi[j] ?? 50) < 75) { pos = { in: px0, d: c[i].d, sh: cash / px0 }; peak = px0; cash = 0; }
-        } else {
-            peak = Math.max(peak, px0);
-            let why = '';
-            if (px0 <= pos.in * 0.85) why = '跌破停損（-15%）';
-            else if (px0 > pos.in * 1.02 && px0 <= peak * (1 - trail) && peak > pos.in * 1.1) why = `移動停利（高點回落 ${nf(trail * 100, 0)}%）`;
-            else if (a.score <= -40) why = '技術面轉為偏空';
-            if (why) { cash = pos.sh * px0 * (1 - 0.004); trades.push({ in: pos.d, out: c[i].d, pin: pos.in, pout: px0, r: (px0 * (1 - 0.004)) / pos.in - 1, why }); pos = null; }
-        }
-        const e = pos ? pos.sh * px0 : cash; eq.push({ d: c[i].d, v: e, bh: px0 / c[start].c });
-        maxEq = Math.max(maxEq, e); mdd = Math.min(mdd, e / maxEq - 1);
+        const techOk = a.score >= 15 && a.trend !== '下降趨勢' && (I.rsi[j] ?? 50) < 75;
+        const yy = rev.length ? revYoyAt(rev, c[i].d) : null;
+        scs.push(a.score); yoys.push(yy);
+        step(A, techOk, a, px0, c[i].d, I, j);
+        step(B, techOk && yy != null && yy > 0, a, px0, c[i].d, I, j);
     }
     const last = c[c.length - 1].c;
-    if (pos) trades.push({ in: pos.d, out: '持有中', pin: pos.in, pout: last, r: last / pos.in - 1, why: '還沒出場' });
-    let bhPeak = 0, bhMdd = 0; eq.forEach((x) => { bhPeak = Math.max(bhPeak, x.bh); bhMdd = Math.min(bhMdd, x.bh / bhPeak - 1); });
-    const done = trades.filter((t) => t.out !== '持有中');
-    bt.res = { sid: s.id, from: c[start].d, to: c[c.length - 1].d, ret: eq[eq.length - 1].v - 1, bh: last / c[start].c - 1, mdd, bhMdd, trades, win: done.length ? done.filter((t) => t.r > 0).length / done.length : null, eq, inDays: eq.filter((x, i) => i && trades.some((t) => x.d >= t.in && (t.out === '持有中' || x.d < t.out))).length / eq.length };
+    const fin = (S) => {
+        if (S.pos) S.trades.push({ in: S.pos.d, out: '持有中', pin: S.pos.in, pout: last, r: last / S.pos.in - 1, why: '還沒出場' });
+        const done = S.trades.filter((t) => t.out !== '持有中');
+        return { ret: S.eq[S.eq.length - 1] - 1, mdd: S.mdd, trades: S.trades, win: done.length ? done.filter((t) => t.r > 0).length / done.length : null };
+    };
+    const rA = fin(A), rB = rev.length && yoys.some((v) => v != null) ? fin(B) : null;
+    let bhPeak = 0, bhMdd = 0; const eq = A.eq.map((v, k) => ({ d: c[start + k].d, v, b: B.eq[k], bh: c[start + k].c / c[start].c }));
+    eq.forEach((x) => { bhPeak = Math.max(bhPeak, x.bh); bhMdd = Math.min(bhMdd, x.bh / bhPeak - 1); });
+    /* 訊號驗證：每天的技術面分數 → 20 個交易日後實際漲跌 */
+    const fwd = scs.map((v, k) => (start + k + BT_FWD < c.length ? c[start + k + BT_FWD].c / c[start + k].c - 1 : null));
+    const stat = (pick) => { const r = fwd.filter((f, k) => f != null && pick(k)); return r.length ? { n: r.length, up: r.filter((f) => f > 0).length / r.length, avg: r.reduce((a, b) => a + b, 0) / r.length } : { n: 0 }; };
+    const sig = BT_BUCKETS.map(([label, f]) => ({ label, ...stat((k) => f(scs[k])) }));
+    const base = stat(() => true);
+    const revSig = rB ? [{ label: '月營收年增', ...stat((k) => yoys[k] != null && yoys[k] > 0) }, { label: '月營收年減', ...stat((k) => yoys[k] != null && yoys[k] <= 0) }] : null;
+    bt.res = { sid: s.id, from: c[start].d, to: c[c.length - 1].d, ...rA, B: rB, bh: last / c[start].c - 1, bhMdd, eq, sig, base, revSig,
+        inDays: eq.filter((x) => rA.trades.some((t) => x.d >= t.in && (t.out === '持有中' || x.d < t.out))).length / eq.length };
     bt.running = false; renderKline();
     $('#bt-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function backtestHtml(s) {
     const r = bt.res && bt.res.sid === s.id ? bt.res : null;
-    const head = `<div class="panel-header"><span class="panel-title">回測：照系統的技術面規則買賣，過去會怎樣？</span>
+    const head = `<div class="panel-header"><span class="panel-title">回測：系統的訊號過去準不準？</span>
         <button type="button" class="${r ? 'mini-tool-btn' : 'primary-btn'} btn-xs" data-action="bt-run" data-id="${s.id}" ${bt.running ? 'disabled' : ''}>${bt.running ? '計算中…' : r ? '重新回測' : '開始回測'}</button></div>`;
     if (bt.running && bt.sid === s.id) return `<div class="panel-card" id="bt-panel">${head}<div class="bt-prog"><span id="bt-prog"></span></div><p class="wr-muted">正在逐日模擬，約需幾秒…</p></div>`;
-    if (!r) return `<div class="panel-card" id="bt-panel">${head}<p class="wr-muted">用近兩年的股價，逐日套用「技術面偏多且非下降趨勢就買、跌破停損／移動停利／技術面轉空就賣」的規則，和「一直抱著不動」比較，看規則在這檔股票上是否有效。</p></div>`;
-    const W = 900, H = 160, n = r.eq.length, all = r.eq.flatMap((x) => [x.v, x.bh]); const lo = Math.min(...all), hi = Math.max(...all);
+    if (!r) return `<div class="panel-card" id="bt-panel">${head}${notes('用近兩年股價逐日模擬，檢驗三件事：',
+        '<b>訊號驗證</b>：技術面評為偏多／偏空之後，20 個交易日內實際漲跌如何',
+        '<b>照規則買賣</b>：技術面偏多就買、停損或轉空就賣，和一直持有比較',
+        s.market === 'TW' && !isEtf(s) ? '<b>加上月營收</b>：只在月營收年增時才買，看是否更好' : '')}</div>`;
+    const W = 900, H = 160, n = r.eq.length, all = r.eq.flatMap((x) => [x.v, x.bh, ...(r.B ? [x.b] : [])]); const lo = Math.min(...all), hi = Math.max(...all);
     const X = (i) => (i / (n - 1) * (W - 10) + 5).toFixed(1), Y = (v) => (H - 18 - (v - lo) / ((hi - lo) || 1) * (H - 30)).toFixed(1);
     const line = (k) => r.eq.map((x, i) => `${X(i)},${Y(x[k])}`).join(' ');
-    const better = r.ret > r.bh;
+    /* 訊號驗證：偏多組 20 日上漲機率要明顯高於整體、偏空組明顯低於整體，才算訊號有用 */
+    const bull = r.sig.filter((x) => /多/.test(x.label) && x.n), bear = r.sig.filter((x) => /空/.test(x.label) && x.n);
+    const avgUp = (arr) => { const N = arr.reduce((a, x) => a + x.n, 0); return N ? arr.reduce((a, x) => a + x.up * x.n, 0) / N : null; };
+    const bu = avgUp(bull), be = avgUp(bear), bs = r.base.up;
+    const sigOk = bu != null && be != null ? (bu - bs >= 0.05 && bs - be >= 0.05 ? 'good' : bu > be ? 'weak' : 'bad') : 'na';
+    const SIG_T = { good: ['訊號有參考價值', 'is-up', '偏多後上漲機率明顯較高、偏空後明顯較低'], weak: ['訊號參考價值有限', 'is-flat', '方向大致對，但差距不到 5 個百分點'], bad: ['訊號在這檔不準', 'is-down', '偏多後的表現沒有比偏空好，建議少看技術面'], na: ['資料不足', 'is-flat', '偏多或偏空的天數太少'] }[sigOk];
+    const row = (x) => `<tr><td>${esc(x.label)}</td><td class="num">${x.n || '—'}</td><td class="num">${x.n ? nf(x.up * 100, 0) + '%' : '—'}</td><td class="num ${x.n ? upCls(x.avg) : ''}">${x.n ? pct(x.avg * 100, 1) : '—'}</td></tr>`;
+    const best = [['照技術面規則', r.ret], ...(r.B ? [['技術面＋月營收', r.B.ret]] : []), ['一直持有', r.bh]].sort((a, b) => b[1] - a[1])[0][0];
     return `<div class="panel-card" id="bt-panel">${head}
+        <h4 class="bt-h">1. 訊號驗證<span class="wr-muted">${ymd(r.from)}–${ymd(r.to)}・看 ${BT_FWD} 個交易日後</span></h4>
+        <div class="bt-sum ${SIG_T[1]}"><b>${SIG_T[0]}</b><span>${SIG_T[2]}</span></div>
+        <div class="wr-table-wrap"><table class="wr-table bt-sig"><thead><tr><th>當天技術面</th><th class="num">天數</th><th class="num">之後上漲機率</th><th class="num">平均漲跌</th></tr></thead><tbody>
+            ${r.sig.map(row).join('')}<tr class="is-base"><td>所有交易日（對照）</td><td class="num">${r.base.n}</td><td class="num">${r.base.n ? nf(r.base.up * 100, 0) + '%' : '—'}</td><td class="num ${upCls(r.base.avg)}">${r.base.n ? pct(r.base.avg * 100, 1) : '—'}</td></tr>
+            ${r.revSig ? r.revSig.map(row).join('') : ''}</tbody></table></div>
+        <h4 class="bt-h">2. 照規則買賣<span class="wr-muted">最好：${esc(best)}</span></h4>
         <div class="bt-kpis">
-            <div class="${upCls(r.ret)}"><span>照規則操作</span><b>${pct(r.ret * 100, 1)}</b><small>最大回檔 ${pct(r.mdd * 100, 1)}</small></div>
-            <div class="${upCls(r.bh)}"><span>一直持有</span><b>${pct(r.bh * 100, 1)}</b><small>最大回檔 ${pct(r.bhMdd * 100, 1)}</small></div>
-            <div><span>交易次數／勝率</span><b>${r.trades.length} 次${r.win != null ? `／${nf(r.win * 100, 0)}%` : ''}</b><small>持股時間占 ${nf(r.inDays * 100, 0)}%</small></div>
-            <div class="bt-verdict ${better ? 'is-up' : 'is-down'}"><span>結論</span><b>${better ? '規則勝過一直持有' : '不如一直持有'}</b><small>${better ? '這檔用技術面進出有幫助' : r.mdd > r.bhMdd ? '報酬較低，但回檔比較小' : '這檔比較適合長抱或用股利法'}</small></div></div>
-        <svg class="bt-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="回測資金曲線"><polyline class="bt-bh" points="${line('bh')}"/><polyline class="bt-eq" points="${line('v')}"/>
+            <div class="${upCls(r.ret)}"><span>照技術面規則</span><b>${pct(r.ret * 100, 1)}</b><small>最大回檔 ${pct(r.mdd * 100, 1)}・${r.trades.length} 次${r.win != null ? `・勝率 ${nf(r.win * 100, 0)}%` : ''}</small></div>
+            ${r.B ? `<div class="${upCls(r.B.ret)}"><span>技術面＋月營收年增</span><b>${pct(r.B.ret * 100, 1)}</b><small>最大回檔 ${pct(r.B.mdd * 100, 1)}・${r.B.trades.length} 次${r.B.win != null ? `・勝率 ${nf(r.B.win * 100, 0)}%` : ''}</small></div>` : ''}
+            <div class="${upCls(r.bh)}"><span>一直持有</span><b>${pct(r.bh * 100, 1)}</b><small>最大回檔 ${pct(r.bhMdd * 100, 1)}</small></div></div>
+        <svg class="bt-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="回測資金曲線"><polyline class="bt-bh" points="${line('bh')}"/>${r.B ? `<polyline class="bt-b" points="${line('b')}"/>` : ''}<polyline class="bt-eq" points="${line('v')}"/>
             <text x="5" y="${H - 4}">${ymd(r.from)}</text><text x="${W - 5}" y="${H - 4}" text-anchor="end">${ymd(r.to)}</text></svg>
-        <div class="bt-legend"><span><i class="eq"></i>照規則操作</span><span><i class="bh"></i>一直持有</span></div>
-        ${r.trades.length ? `<details class="bt-trades"><summary>看每一筆交易（${r.trades.length}）</summary><div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>買進</th><th>賣出</th><th class="num">買價</th><th class="num">賣價</th><th class="num">報酬</th><th>出場原因</th></tr></thead><tbody>
+        <div class="bt-legend"><span><i class="eq"></i>技術面規則</span>${r.B ? '<span><i class="b"></i>技術面＋月營收</span>' : ''}<span><i class="bh"></i>一直持有</span></div>
+        ${r.trades.length ? `<details class="bt-trades"><summary>技術面規則的每筆交易（${r.trades.length}）</summary><div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>買進</th><th>賣出</th><th class="num">買價</th><th class="num">賣價</th><th class="num">報酬</th><th>出場原因</th></tr></thead><tbody>
             ${r.trades.map((t) => `<tr><td>${ymd(t.in)}</td><td>${t.out === '持有中' ? '持有中' : ymd(t.out)}</td><td class="num">${px(t.pin, s.market)}</td><td class="num">${px(t.pout, s.market)}</td><td class="num ${upCls(t.r)}"><b>${pct(t.r * 100, 1)}</b></td><td class="wr-muted">${esc(t.why)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
-        ${notes('只驗證技術面規則（股價已還原除權息、每次進出扣 0.4% 成本）；目標價、股利法與時事無法回推過去，不在回測範圍。', '過去的結果不代表未來；交易次數太少（少於 5 次）時，勝率參考價值有限。')}</div>`;
+        ${notesFold('回測怎麼算、有哪些限制',
+            '股價已還原除權息，每次買賣扣 0.4% 成本',
+            '只用當天以前看得到的資料，月營收以每月 10 日公布為準',
+            '目標價、股利法、法人與新聞沒有足夠歷史資料，不在回測範圍',
+            '過去不代表未來；某一組天數少於 30 天時，數字參考價值有限')}</div>`;
+}
+/* 給重點頁和綜合分析用的一句話 */
+function btBrief(s) {
+    const r = bt.res && bt.res.sid === s.id ? bt.res : null; if (!r) return null;
+    const bull = r.sig.filter((x) => /多/.test(x.label) && x.n), bear = r.sig.filter((x) => /空/.test(x.label) && x.n);
+    const N = (a) => a.reduce((t, x) => t + x.n, 0); const up = (a) => N(a) ? a.reduce((t, x) => t + x.up * x.n, 0) / N(a) : null;
+    const bu = up(bull), be = up(bear), bs = r.base.up;
+    if (bu == null || be == null) return null;
+    return { ok: bu - bs >= 0.05 && bs - be >= 0.05, bad: bu <= be, bu, be };
 }
 
 /* ---------------- 存股計畫（每個帳號各自一份）：依比例分配每月預算，達標的股票停買，比例自動交給候補股票 ---------------- */
@@ -6181,10 +6260,10 @@ function planEditorHtml() {
         </div>
         </details>
         ${items.length ? `${goalDiv ? `<div class="pl-sum"><span>計畫內持股每年約可領 <b>${money(sumDiv)}</b> 元股利</span><span>年領股利目標合計 <b>${money(goalDiv)}</b> 元</span><span class="pl-sum-bar"><span data-w="${Math.min(100, sumDiv / goalDiv * 100).toFixed(1)}"></span></span><b>${nf(Math.min(100, sumDiv / goalDiv * 100), 0)}%</b></div>` : ''}
-            <ol class="pl-list">${rowsH}</ol>` : `<p class="wr-empty-mini">「${esc(acctName(ACCT))}」還沒有存股計畫。從下面選股票加入，填「每月分配幾 %」和「買到多少就停買」；比例留空的股票是候補，有股票達標時會自動遞補上去。</p>`}
+            <ol class="pl-list">${rowsH}</ol>` : `<p class="wr-empty-mini">「${esc(acctName(ACCT))}」還沒有存股計畫。從下面選股票加入，填每月分配幾 % 和停買目標；比例留空的是候補。</p>`}
         <div class="pl-add">${opts ? `<select class="form-select" id="plan-add-sel" aria-label="選擇要加入計畫的股票">${opts}</select><button type="button" class="mini-tool-btn" data-action="plan-add">加入計畫</button>` : '<span class="wr-muted">所有股票都已在計畫中。</span>'}
             <button type="button" class="mini-tool-btn btn-text" data-action="new-stock">新增其他股票</button></div>
-        ${notesFold('計畫怎麼運作', '<b>每月分配</b>：每月投入的錢依比例分給各檔，例如 A 60%、B 40%；比例<b>留空</b>就是<b>候補</b>。', '<b>自動遞補</b>：某檔達到停買目標後，它的比例會交給排最前面的候補股票；沒有候補時，由還在買的股票依比例分掉。候補順序可用右邊的箭頭調整。', '每個帳號各有一份計畫；<b>年領股利</b>用近 12 個月每股股利 × 這個帳號的持股估算，<b>占帳號市值</b>以這個帳號的持股計算。', '<b>每年加碼</b>：例如年終獎金，在選定的月份和每月投入一起依比例分配，也會算進達成時間的預估；只有每年投入、不想每月投入時，把每月投入留空即可。', '<b>沒買完的錢</b>：選「累加到下個月」時，從開始月份起，每月投入 × 經過的月數，扣掉這段期間實際買進的金額，沒買完的會加到本月建議裡；選「不累加」則每月只算當月。', '建議股數已扣手續費、不足 1 張會建議買零股；最後買不買、什麼時候買，由你自己判斷。')}
+        ${notesFold('計畫怎麼運作', '<b>每月分配</b>：依比例分給各檔（例如 A 60%、B 40%），比例<b>留空</b>＝<b>候補</b>', '<b>自動遞補</b>：某檔達標停買後，比例交給第一個候補；沒有候補就由其他檔分掉', '<b>年領股利</b>：近 12 個月每股股利 × 這個帳號的持股', '<b>每年加碼</b>：例如年終獎金，在選定月份一起分配；只想每年投入就把每月留空', '<b>沒買完的錢</b>：選「累加」會把之前沒花完的加到本月；「不累加」只算當月', '建議股數已含手續費，不足 1 張建議買零股；買不買由你決定')}
     </div>`;
 }
 function planAcctBlock(C, withBtn) {
@@ -6443,7 +6522,7 @@ function renderBoard0() {
         return;
     }
     if (!db.stocks.length) {
-        body.innerHTML = emptyHero('還沒有任何股票', '先新增股票並記錄買進的交易，系統會自動計算平均成本、市值與損益，並抓取股價做 K 線分析。想先看看效果，可以載入範例資料。', firstUseButtons());
+        body.innerHTML = emptyHero('還沒有任何股票', '新增股票並記錄買進，系統會自動算成本、損益，並做 K 線分析。想先看看效果，可以載入範例資料。', firstUseButtons());
         return;
     }
     const val = sum(held, (r) => r.val || 0), cost = sum(held, (r) => r.pos.cost);
@@ -6681,8 +6760,8 @@ function renderTarget0() {
     }).join('');
     if (f === 'research') fetchResearch();
     body.innerHTML = acctTabsHtml() + (f === 'research' ? researchHtml() : '') + (rows.length ? `<div class="wr-cards">${cards}</div>` : f === 'research' ? '' : `<div class="panel-card"><p class="wr-empty-mini">${ACCT && !book().some((r) => r.pos.tx.length) ? `「${esc(acctName(ACCT))}」還沒有買過任何股票；只想觀察的股票請到「全部帳號」查看。` : '沒有符合篩選條件的股票。'}</p></div>`)
-        + `<div class="panel-card wr-mt tg-help">${notesFold('目標價怎麼算、區間條怎麼看', '目標價預設<b>自動判定</b>：配息穩定、殖利率 3% 以上的股票用<b>股利法</b>——看這檔股票<b>自己過去 5 年</b>的殖利率高低，殖利率回到高檔時的價格是便宜價、回到低檔時是目標價；配息少的個股用<b>本益比法</b>——依過去 5 年本益比的高低乘上每股盈餘；兩者都不適用時才用<b>技術面</b>（下方支撐、上方壓力）。',
-            '判定結果會保留，到價或跌破時持續提醒；技術面每 30 天依最新股價重新判定，配息或財報資料更新時，股利法與本益比法會自動重算。點卡片可改成手動輸入或重新判定。', '區間條：綠線＝便宜價、紅線＝停損價、藍線＝目標價、橘線＝你的平均成本、黑點＝現價。', '「距離」的百分比是以現價計算：目標價 +10% 代表股價還要漲 10% 才會到目標價。')}</div>`;
+        + `<div class="panel-card wr-mt tg-help">${notesFold('目標價怎麼算、區間條怎麼看', '<b>股利法</b>：配息穩定、殖利率 3% 以上的股票，用自己過去 5 年的殖利率高低換算', '<b>本益比法</b>：配息少的個股，用過去 5 年本益比高低 × 每股盈餘', '<b>技術面</b>：兩者都不適用時，用下方支撐、上方壓力',
+            '<b>何時重算</b>：配息或財報更新時自動重算；技術面每 30 天重算', '點卡片可改成手動輸入或重新判定', '<b>區間條</b>：綠＝便宜價、紅＝停損價、藍＝目標價、橘＝平均成本、黑點＝現價', '<b>百分比</b>：以現價計算，目標價 +10% 表示還要漲 10%')}</div>`;
     applyGeometry(body);
     stagger(body, '.wr-card');
 }
@@ -6861,7 +6940,7 @@ const GLOSSARY = {
     'DIF': 'MACD 裡的快線，是短期與長期均線的差距；DIF 在 MACD 線之上代表短期動能較強。',
     '空方柱': 'MACD 柱狀體在零軸之下，代表下跌的力道大於上漲；柱子變長代表賣壓在增加。',
     '多方柱': 'MACD 柱狀體在零軸之上，代表上漲的力道大於下跌；柱子變長代表買氣在增加。',
-    '布林通道': '以月線為中心，上下各加減兩個標準差畫出的通道，大部分時間股價會在通道內。碰到上軌代表相對偏貴，碰到下軌代表相對偏便宜；通道變窄常代表快要出現大行情。',
+    '布林通道': '以月線為中心、上下各 2 個標準差的通道，股價大多在通道內。碰上軌偏貴、碰下軌偏便宜；通道變窄常是大行情前兆。',
     '布林上／下軌': '布林通道的上緣與下緣，大致是近期股價的高低範圍。',
     '支撐': '股價跌到這附近時，過去常有人買進而止跌的價位，例如前波低點或均線。跌破支撐代表可能再往下。',
     '壓力': '股價漲到這附近時，過去常有人賣出而漲不上去的價位，例如前波高點。突破壓力代表可能再往上。',
@@ -6976,10 +7055,11 @@ function renderKline0() {
     if (!c || c.length < 30) {
         const err = fetchErr[keyOf(s)];
         body.innerHTML = head + `<div class="panel-card"><div class="empty-state"><div class="empty-state-title">${c ? `只有 ${c.length} 天的資料，至少需要 30 天才能分析` : `還沒有 ${esc(stockLabel(s))} 的股價資料`}</div>
-            <p>${err ? `自動抓取失敗：${esc(err)}<br>` : ''}按「更新股價」自動抓取近兩年日 K；若網路環境無法連線，可以從證交所或券商軟體下載 CSV 後「匯入 K 線資料」。</p>
+            <p>${err ? `自動抓取失敗：${esc(err)}<br>` : ''}按「更新股價」抓取近兩年日 K。網路連不上時，可從證交所或券商軟體下載 CSV，再「匯入 K 線資料」。</p>
             <div class="chart-empty-actions"><button type="button" class="primary-btn" data-action="refresh-one" data-id="${s.id}">更新股價</button><button type="button" class="mini-tool-btn" data-action="csv-open" data-id="${s.id}">匯入 K 線資料</button></div></div></div>`;
         return;
     }
+    if (basicOk(s) && !basicInflight.has(keyOf(s)) && (!basicData[keyOf(s)] || Date.now() - basicData[keyOf(s)].at > 7 * 86400e3)) fetchBasic(s).then(() => { factCache.clear(); ctxCache.clear(); if (screen === 'kline' && ui.k.sid === s.id) renderKline(); });
     const an = analysisOf(s);
     const pos = position(s.id);
     const maT = [[5, '#f59e0b'], [10, '#ec4899'], [20, '#8b5cf6'], [60, '#0ea5e9'], [120, '#84cc16']];
@@ -7006,7 +7086,7 @@ function renderKline0() {
     const pane = (v, html) => `<div class="k-pane${tab === v ? ' is-on' : ''}" data-pane="${v}" role="tabpanel">${html}</div>`;
     const tabs = `<div class="k-tabs" role="tablist" aria-label="分析內容">${TABS.map(([v, t]) => `<button type="button" role="tab" aria-selected="${tab === v}" class="${tab === v ? 'is-on' : ''}" data-action="k-tab" data-id="${v}">${t}</button>`).join('')}</div>`
         + pane('sum', compositeHtml(s, an) + klineDigestHtml(s, an, pos)) + pane('adv', `<div class="panel-card adv-panel${sb ? ' is-duo' : ''}">${sb}${adviceBoxHtml(s, advice(s))}</div>`)
-        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s)) + pane('bt', backtestHtml(s));
+        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s) + basicPanelHtml(s)) + pane('bt', backtestHtml(s));
     body.innerHTML = head + hero + chart + tabs;
     if (per === 'i') bindIntraday(s); else bindChart(s, cc, Ic); applyGeometry(body);
     if (per === 'i') { const it = intra[keyOf(s)]; if (!it || (!it.busy && (Date.now() - (it.at || 0) > 60e3 || (it.err === 'nosync' && syncOn())))) fetchIntraday(s, true); }
@@ -7171,6 +7251,12 @@ function klineDigestHtml(s, an, pos) {
     ];
     if (pos.shares) rows.push(['我的持股', `${sharesText(pos.shares, mk)}・平均成本 <b>${px(pos.avg, mk)}</b>・<b class="${upCls(price - pos.avg)}">${price >= pos.avg ? '獲利' : '虧損'} ${pct((price - pos.avg) / pos.avg * 100, 1)}</b>`]);
     if (warn.length && !hasCx) rows.push(['要留意', esc(warn.join('、'))]);
+    const BC = basicCheck(s);
+    if (BC) { const m = (ok) => (ok === true ? '<b class="bc-ok">✓</b>' : ok === false ? '<b class="bc-no">✗</b>' : '<b class="bc-unk">?</b>');
+        rows.push(['基本面檢核', `符合 <b>${BC.pass}/3</b>・營收成長 ${m(BC.rev.ok)}・自由現金流 ${m(BC.fcf.ok)}・市值 ${m(BC.mcap.ok)}`]); }
+    const BB = btBrief(s);
+    rows.push(['回測', BB ? `<b class="${BB.ok ? 'bc-ok' : BB.bad ? 'bc-no' : 'bc-unk'}">${BB.ok ? '技術訊號有參考價值' : BB.bad ? '技術訊號在這檔不準' : '技術訊號參考價值有限'}</b>・偏多後上漲機率 ${nf(BB.bu * 100, 0)}%、偏空後 ${nf(BB.be * 100, 0)}%`
+        : `還沒回測<button type="button" class="mini-tool-btn btn-xs dg-bt" data-action="k-tab" data-id="bt">去回測</button>`]);
     if (T.target && price >= T.target) rows.push(['提醒', `<span class="wr-red">已達目標價 ${px(T.target, mk)}</span>`]);
     else if (T.stop && price <= T.stop) rows.push(['提醒', `<span class="wr-red">已跌破停損價 ${px(T.stop, mk)}</span>`]);
     return `<div class="panel-card kline-digest"><div class="panel-header"><span class="panel-title">${hasCx ? '關鍵價位與持股' : '重點整理'}</span><span class="wr-muted">${ymd(an.last.d)} 收盤・現價 ${px(price, mk)}</span></div>
@@ -7209,7 +7295,7 @@ function analysisHtml(s, an, pos) {
             <table class="lv-table"><tbody>${lvRows}</tbody></table>
             <div class="ind-grid">${ind.map(([a, b]) => `<div>${a}<b>${b}</b></div>`).join('')}</div></div>
     </div>
-    <p class="an-disclaimer">技術分析依歷史價格自動計算，僅供參考，不構成投資建議；請搭配基本面與自身風險承受度判斷。</p>`;
+    <p class="an-disclaimer">技術分析由歷史價格自動算出，僅供參考，請搭配基本面與自己的風險承受度判斷。</p>`;
 }
 
 /* ---------------- 設定 ---------------- */
@@ -7222,7 +7308,7 @@ function acctSettingsHtml() {
     return `<div class="panel-card" id="set-acct"><div class="panel-header"><span class="panel-title">帳號</span><span class="wr-muted">${A.length} 個帳號</span></div>
         <ul class="acct-set">${rowsH}</ul>
         ${A.length < 6 ? '<button type="button" class="mini-tool-btn btn-xs" data-action="acct-add">＋ 新增帳號</button>' : ''}
-        ${notesFold('說明', '「投資總覽」「我的存股」「目標價」上方都有帳號頁籤：選某個帳號，持股、平均成本、損益、股利與賣出建議都只算這個帳號；選「全部帳號」看合計。每個帳號各有一份存股計畫。', '新增交易時選要記在哪個帳號。名稱可直接修改，例如「我的」「老婆的」或券商名稱。', '刪除帳號時，裡面的交易會移到第一個帳號，不會不見。')}</div>`;
+        ${notesFold('說明', '<b>帳號頁籤</b>：在總覽、存股、目標價上方，選帳號只看該帳號；選「全部帳號」看合計', '每個帳號各有一份存股計畫', '名稱可直接改，例如「我的」「老婆的」或券商名稱', '刪除帳號時，交易會移到第一個帳號，不會不見')}</div>`;
 }
 function renderSettings() {
     const st = db.settings;
@@ -7236,14 +7322,14 @@ function renderSettings() {
             <div class="set-row"><label class="form-label" for="s-stale">股價多久算過期</label><select id="s-stale" class="form-select" data-change="set-stale">
                 ${[1, 2, 4, 8, 24].map((h) => `<option value="${h}"${Number(st.staleHours) === h ? ' selected' : ''}>${h} 小時</option>`).join('')}</select></div>
             <div class="wr-actions"><button type="button" class="mini-tool-btn" data-action="refresh-all" ${refresh.busy ? 'disabled' : ''}>${ico('refresh', refresh.busy ? 'is-spin' : '')}立即更新全部股價</button></div>
-            ${notesFold('說明', '股價優先向 <b>FinMind 開放資料</b>抓取（台股上市、上櫃、ETF 與美股的日 K，以及台股的配息、月營收、三大法人與新聞），股價失敗時改試 Yahoo 財經。',
-                '不填 Token 每小時約可查詢 300 次；到 finmindtrade.com 免費註冊後填入 Token，可提高到每小時 600 次。',
-                '台股開盤時間每分鐘抓一次即時股價（右上角顯示「即時股價」），收盤後到當天資料補齊前也會用即時股價的收盤價；即時股價透過你的 Google Apps Script 代抓，所以要先設定雲端同步。抓不到時顯示最近一個交易日的收盤價。公司網路若擋住外部網站，可改用「匯入 K 線資料」或手動輸入現價。')}</div>
+            ${notesFold('說明', '<b>主要來源</b>：FinMind 開放資料（日 K、配息、月營收、法人、新聞、財報），失敗時改用 Yahoo 財經',
+                '<b>Token</b>：不填每小時約 300 次，到 finmindtrade.com 免費註冊後可到 600 次',
+                '<b>即時股價</b>：盤中每分鐘更新，經你的 Apps Script 代抓，需先設定雲端同步', '抓不到即時股價時，顯示最近一個交易日的收盤價', '<b>網路被擋</b>：可改用「匯入 K 線資料」或手動輸入現價')}</div>
         <div class="panel-card"><div class="panel-header"><span class="panel-title">目標價與賣出提醒</span></div>
             <div class="set-row"><label class="form-label" for="s-stopst">跌破停損價時</label><select id="s-stopst" class="form-select" data-change="set-stopstyle"><option value="hold"${st.stopStyle !== 'strict' ? ' selected' : ''}>存股模式（只提醒）</option><option value="strict"${st.stopStyle === 'strict' ? ' selected' : ''}>嚴格停損（建議出場）</option></select></div><p class="set-hint">存股模式下，低於成本時不建議賣出；嚴格停損則跌破停損價就建議出場。</p>
             <div class="set-row"><label class="form-label" for="s-trail">移動停利</label><div class="input-unit" style="flex:1"><input type="number" id="s-trail" class="form-input" step="1" min="3" max="50" value="${st.trailPct}" data-change="set-cost" data-k="trailPct"><small>%</small></div></div>
             <div class="set-row"><label class="form-label" for="s-noti">通知</label><select id="s-noti" class="form-select" data-change="set-notify"><option value="0"${!st.notify ? ' selected' : ''}>關閉</option><option value="1"${st.notify ? ' selected' : ''}>開啟</option></select></div><p class="set-hint">停損、停利、到買點，以及股利入帳、配息金額公告時，跳出手機或電腦通知。</p>
-            ${notesFold('說明', '移動停利：持有期間最高收盤價往下跌超過這個比例，就建議先賣一半保住獲利（獲利超過 10% 才啟用）。', '通知需要允許通知，同一檔股票同一種提醒每天只通知一次；StockCompass 要開著才會檢查。手機請從主畫面的 App 開啟才收得到通知，從 Google 網址開啟時可能收不到。')}
+            ${notesFold('說明', '<b>移動停利</b>：從最高收盤回落超過這個比例，建議先賣一半（獲利 10% 以上才啟用）', '<b>通知</b>：同一檔同一種提醒每天只通知一次', 'App 要開著才會檢查；手機請從主畫面的 App 開啟')}
         </div>
 ${acctSettingsHtml()}
         <div class="panel-card"><div class="panel-header"><span class="panel-title">顯示</span></div>
@@ -7258,7 +7344,7 @@ ${acctSettingsHtml()}
                 <button type="button" class="mini-tool-btn btn-text btn-danger" data-action="clear-all">清除所有資料</button></div>
             ${notesFold('說明', syncOn() ? '已開啟雲端同步：資料同時存在這個裝置與 Google 試算表，手機和電腦會自動同步。' : '目前資料只存在<b>這個裝置的這個瀏覽器</b>；想讓手機和電腦看到同一份資料，請設定上方的「雲端同步」。', '開啟雲端同步時，「清除所有資料」會連其他裝置的資料一起清除。')}</div>
         <div class="panel-card calc-doc"><div class="panel-header"><span class="panel-title">計算方式與依據</span><span class="wr-muted">法規與通用公式</span></div>
-            <p class="wr-desc">稅費依現行法規計算；技術指標採國際通用的原始定義與台灣券商慣用參數；估價採台灣存股常用的公開方法。標示「系統規則」的部分是 StockCompass 自己的判斷方式，不是官方標準。</p>
+            ${notes('<b>稅費</b>：依現行法規', '<b>技術指標</b>：國際通用定義，參數同台灣券商', '<b>估價</b>：台灣存股常用的公開方法', '<b>系統規則</b>：StockCompass 自己的判斷方式，不是官方標準')}
             ${[
         ['交易成本（法規）', [
             ['券商手續費', '成交金額 × 0.1425%（證券商收費上限），整股最低 20 元；買進、賣出各收一次。券商若有折扣，實際以對帳單為準。'],
@@ -7270,7 +7356,7 @@ ${acctSettingsHtml()}
             ['已實現損益', '賣出金額 − 賣出手續費 − 證交稅 − 賣出股數 × 平均成本。'],
             ['未實現損益', '現價 × 持有股數 − 持有成本（未扣將來賣出的手續費與稅）。'],
             ['含息總報酬', '（未實現損益 ＋ 已實現損益 ＋ 累計現金股利）÷ 累計買進金額（含手續費）。'],
-            ['年化報酬（XIRR）', '把每筆買進（負）、賣出與現金股利（正）和目前市值當成現金流，求出讓淨現值為 0 的年報酬率，與 Excel 的 XIRR 函數相同。依 GIPS 投資績效標準，期間未滿 1 年不年化。市值未扣賣出時的手續費與交易稅。'],
+            ['年化報酬（XIRR）', '每筆買進、賣出、現金股利與目前市值當成現金流，算出年報酬率（同 Excel 的 XIRR）。依 GIPS 投資績效標準，未滿 1 年不年化；市值未扣賣出成本。'],
             ['殖利率', '近 12 個月現金股利 ÷ 股價；成本殖利率是除以平均成本。'],
         ]],
         ['估價：便宜價、合理價、目標價', [
@@ -7898,7 +7984,7 @@ const actions = {
     'csv-open': (id) => openCsv(id),
     'load-sample': async () => {
         if (db.stocks.some((s) => s.sample)) { toast('範例資料已經載入過了', 'warning'); return; }
-        if (db.stocks.length && !await confirmBox('要加入範例資料嗎？', '會新增 5 檔範例股票（名稱有「範例」字樣）與交易紀錄，股價為模擬資料，不會刪除你現有的資料。之後可在股票的「編輯」裡刪除。', '加入')) return;
+        if (db.stocks.length && !await confirmBox('要加入範例資料嗎？', '會新增 5 檔範例股票與交易（名稱有「範例」），股價是模擬的，不影響你現有的資料。之後可在股票「編輯」裡刪除。', '加入')) return;
         loadSample(); toast('已載入範例資料（模擬股價，按「更新股價」換成真實股價）', 'success');
     },
     'clear-all': async () => {
@@ -7910,7 +7996,7 @@ const actions = {
     'div-est': async (k) => {
         const [id, ex] = String(k).split('|'); const st = stockById(id); if (!st) return;
         const key = keyOf(st) + '|' + ex; const cur = (db.settings.divEst || {})[key];
-        const v = await promptBox(`${stockLabel(st)} ${ymd(ex)} 配息`, '投信公告的每單位配息金額（期前預估也可以），正式金額公告後會自動改用正式金額。留空就清除。', cur ?? '', '元／股');
+        const v = await promptBox(`${stockLabel(st)} ${ymd(ex)} 配息`, '填投信公告的每單位配息（預估也可以），正式金額公告後會自動換掉。留空＝清除。', cur ?? '', '元／股');
         if (v === null) return;
         const n = num(v); const m = { ...(db.settings.divEst || {}) };
         const cut = fmtD(addDays(today0(), -120)); Object.keys(m).forEach((kk) => { if (kk.split('|')[1] < cut) delete m[kk]; });
@@ -7950,7 +8036,7 @@ const actions = {
     'gas-connect': (_, el) => { el.disabled = true; connectSync('gas', $('#gas-pass').value).finally(() => { el.disabled = false; }); },
     'sync-now': async () => { if (!syncOn()) { setScreen('settings'); return; } await fetchLive(true); syncNow({ toast: '已同步', force: true }); },
     'sync-connect': (_, el) => { el.disabled = true; connectSync($('#s-url').value, $('#s-pass').value).finally(() => { el.disabled = false; }); },
-    'sync-off': async () => { if (await confirmBox('中斷雲端同步？', '這個裝置不再和 Google 試算表同步，目前的資料會留在這個裝置；試算表裡的資料不會刪除。', '中斷連線')) disconnectSync(); },
+    'sync-off': async () => { if (await confirmBox('中斷雲端同步？', '這個裝置不再同步，資料會留在這個裝置；試算表裡的資料不會刪除。', '中斷連線')) disconnectSync(); },
     'download-gs': () => downloadGs(),
     'sf-repick': () => { sfPick = null; renderStockPick(); updateStockPreview(); $('#sf-search-wrap').hidden = false; $('#sf-search').focus(); },
     'tf-repick': () => { tfPick = null; renderTxnPick(); recalcTxn(); $('#tf-search').focus(); },
@@ -7961,7 +8047,7 @@ const actions = {
         updateStockPreview(); renderAll(); toast(T.target ? `已重新判定：目標價 ${px(T.target, s.market)}` : '還沒有股價資料，無法判定', T.target ? 'success' : 'warning');
     },
     'tp-redo-all': async () => {
-        if (!await confirmBox('全部重新判定？', '所有「自動判定」的股票，會依最新股價與配息資料重新計算便宜價、目標價與停損價（手動設定的不受影響）。', '重新判定')) return;
+        if (!await confirmBox('全部重新判定？', '所有「自動判定」的股票會依最新資料重算便宜價、目標價與停損價；手動設定的不受影響。', '重新判定')) return;
         analysisCache.clear(); ensureAuto(true); save(); renderAll(); toast('已重新判定所有自動目標價', 'success');
     },
 };
@@ -8072,7 +8158,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612132319';
+<script>window.SC_BUILD = '202612132330';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

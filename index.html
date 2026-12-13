@@ -2225,6 +2225,34 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .calc-doc dd{margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-primary);}
 .calc-doc .cd-foot{margin-top: 8px;}
 
+/* 基本面檢核與研究清單 */
+.bc-panel .panel-header, .bc-research .panel-header{gap: 6px; flex-wrap: wrap;}
+.bc-panel .panel-header .panel-title{margin-right: auto;}
+.bc-research .panel-header .panel-title{margin-right: auto;}
+.bc-table td{vertical-align: top; line-height: 1.55;}
+.bc-table td small{display: block; color: var(--text-muted); font-size: 0.78rem;}
+.bc-table td em{font-style: normal;}
+.bc-ok{color: var(--success-text); white-space: nowrap;}
+.bc-no{color: var(--danger); white-space: nowrap;}
+.bc-unk{color: var(--warning-text); white-space: nowrap;}
+.bc-err{font-size: 0.8rem; margin: 8px 0 0;}
+.mini-tool-btn.is-on{background: var(--success-soft); color: var(--success-text); border-color: transparent;}
+.bc-research{margin-bottom: 14px;}
+@media (max-width: 640px){
+    .bc-panel .bc-table thead{display: none;}
+    .bc-panel .bc-table, .bc-panel .bc-table tbody{display: block; width: 100%;}
+    .bc-panel .bc-table tr{display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 2px; border-bottom: 1px solid var(--border-color);}
+    .bc-panel .bc-table tr:last-child{border-bottom: 0;}
+    .bc-panel .bc-table td{display: block; padding: 0; border: 0; min-width: 0;}
+    .bc-panel .bc-table td:nth-child(1){grid-column: 1; grid-row: 1; font-weight: 700;}
+    .bc-panel .bc-table td:nth-child(1) small{display: inline; font-weight: 400;}
+    .bc-panel .bc-table td:nth-child(3){grid-column: 2; grid-row: 1; text-align: right;}
+    .bc-panel .bc-table td:nth-child(2){grid-column: 1 / -1;}
+    .bc-panel .bc-table td:nth-child(4){grid-column: 1 / -1; color: var(--text-muted); font-size: 0.78rem;}
+    .bc-panel .bc-table td:nth-child(4)::before{content: "資料日期：";}
+}
+.bc-table td small + b, .bc-table td small + span{display: inline-block; margin-top: 6px;} .bc-ytd{margin-top: 6px;}
+
 .wr-app .brand-title{display: block;}
 
     </style>
@@ -2337,6 +2365,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
                     <option value="held">持有中</option>
                     <option value="watch">觀察中（未持有）</option>
                     <option value="unset">還沒設定目標價</option>
+                    <option value="research">研究清單</option>
                 </select>
                 <select id="tg-sort" class="form-select" data-change="tg-sort" aria-label="排序">
                     <option value="dist">依距目標價排序</option>
@@ -5219,6 +5248,124 @@ async function fetchFund0(s, force = false, manual = false) {
     await Promise.all(jobs);
     fundData[k] = out; saveFund();
 }
+
+/* ---------------- 基本面檢核：近 3 年營收、自由現金流、市值（FinMind：月營收、現金流量表、資產負債表，台股） ---------------- */
+const BASIC_KEY = 'sc.basic.v1';
+let basicData = (() => { try { return JSON.parse(localStorage.getItem(BASIC_KEY) || '{}') || {}; } catch { return {}; } })();
+function saveBasic() { try { localStorage.setItem(BASIC_KEY, JSON.stringify(basicData)); } catch { /* 空間不足時只放記憶體 */ } }
+const basicOk = (s) => s && s.market === 'TW' && !isEtf(s) && !s.sample;
+const basicInflight = new Map();
+function fetchBasic(s, force = false) {
+    if (!basicOk(s)) return Promise.resolve();
+    const k = keyOf(s); const old = basicData[k];
+    /* 財報一季一次、月營收一個月一次：7 天內抓過就不重抓 */
+    if (!force && old && Date.now() - old.at < 7 * 86400e3 && !(old.err || []).length) return Promise.resolve();
+    if (basicInflight.has(k)) return basicInflight.get(k);
+    const p = fetchBasic0(s, old).finally(() => basicInflight.delete(k));
+    basicInflight.set(k, p); return p;
+}
+async function fetchBasic0(s, old) {
+    const Y = new Date().getFullYear(); const out = { at: Date.now(), rev: old?.rev || null, cf: old?.cf || null, cap: old?.cap || null, err: [] };
+    await Promise.all([
+        (async () => { try {
+            const raw = await finmind('TaiwanStockMonthRevenue', s.symbol, `${Y - 5}-12-01`);
+            const by = {};
+            raw.forEach((x) => { const y = Number(x.revenue_year), m = Number(x.revenue_month), v = Number(x.revenue) || 0; if (!y || !m || v <= 0 || y < Y - 4) return; (by[y] = by[y] || {})[m] = v; });
+            out.rev = Object.fromEntries(Object.entries(by).map(([y, ms]) => [y, { v: Object.values(ms).reduce((a, b) => a + b, 0), n: Object.keys(ms).length, last: Math.max(...Object.keys(ms).map(Number)) }]));
+        } catch (e) { out.err.push('月營收：' + e.message); } })(),
+        (async () => { try {
+            const raw = await finmind('TaiwanStockCashFlowsStatement', s.symbol, `${Y - 4}-01-01`);
+            const by = {};
+            raw.forEach((x) => {
+                const d = String(x.date || '').slice(0, 10); if (!d) return; const r = by[d] = by[d] || {};
+                const t = String(x.type || ''), o = String(x.origin_name || ''), v = Number(x.value);
+                if (!Number.isFinite(v)) return;
+                if (r.ocf == null && (/^(CashFlowsFromOperatingActivities|NetCashInflowFromOperatingActivities)$/.test(t) || /營業活動之淨現金流[入出]/.test(o))) r.ocf = v;
+                if (r.capex == null && (t === 'PropertyAndPlantAndEquipment' || /^取得不動產[、，,]?廠房及設備$/.test(o.trim()))) r.capex = v;
+            });
+            out.cf = Object.fromEntries(Object.entries(by).filter(([, r]) => r.ocf != null));
+        } catch (e) { out.err.push('現金流量表：' + e.message); } })(),
+        (async () => { try {
+            const raw = await finmind('TaiwanStockBalanceSheet', s.symbol, `${Y - 1}-01-01`);
+            const rows = raw.filter((x) => String(x.type) === 'OrdinaryShare' || String(x.origin_name || '').trim() === '普通股股本')
+                .map((x) => ({ d: String(x.date).slice(0, 10), v: Number(x.value) })).filter((x) => x.v > 0).sort((a, b) => a.d.localeCompare(b.d));
+            out.cap = rows.length ? rows[rows.length - 1] : null;
+        } catch (e) { out.err.push('資產負債表：' + e.message); } })(),
+    ]);
+    basicData[keyOf(s)] = out; saveBasic();
+}
+const mcapMin = () => num(db.settings.mcapMin) || 3000; /* 市值門檻（億元），預設 3,000 億 ≈ 100 億美元 */
+/* 依抓到的資料判斷三個條件：true 符合、false 不符合、null 查不到 */
+function basicCheck(s) {
+    const B = basicData[keyOf(s)]; if (!basicOk(s) || !B) return null;
+    const Y = new Date().getFullYear();
+    const full = Object.entries(B.rev || {}).filter(([y, r]) => r.n === 12 && Number(y) < Y).map(([y, r]) => ({ y: Number(y), v: r.v })).sort((a, b) => a.y - b.y).slice(-4);
+    const years = full.slice(1).map((r, i) => ({ y: r.y, v: r.v, g: (r.v - full[i].v) / full[i].v * 100 }));
+    const rev = { years, base: full[0] || null, ok: years.length === 3 ? years.every((x) => x.g > 0) : null };
+    const cfY = Object.entries(B.cf || {}).filter(([d]) => d.endsWith('-12-31')).map(([d, r]) => ({ y: Number(d.slice(0, 4)), ocf: r.ocf, capex: r.capex, fcf: r.capex != null ? r.ocf - Math.abs(r.capex) : null })).sort((a, b) => a.y - b.y);
+    const lastY = cfY.filter((x) => x.fcf != null).pop() || null;
+    const cfDates = Object.keys(B.cf || {}).sort(); const ld = cfDates[cfDates.length - 1]; const lr = ld ? B.cf[ld] : null;
+    const ytd = ld && !ld.endsWith('-12-31') && lr && lr.capex != null ? { d: ld, fcf: lr.ocf - Math.abs(lr.capex) } : null;
+    const fcf = { years: cfY.slice(-3), last: lastY, ytd, ok: lastY ? lastY.fcf > 0 : null };
+    const q = quote(s); const price = q?.price;
+    const shares = B.cap ? B.cap.v / 10 : null; /* 普通股股本 ÷ 面額 10 元 */
+    const mv = shares && price ? shares * price / 1e8 : null;
+    const mcap = { v: mv, d: B.cap?.d || null, price, ok: mv != null ? mv >= mcapMin() : null };
+    const res = [rev.ok, fcf.ok, mcap.ok];
+    return { rev, fcf, mcap, at: B.at, err: B.err || [], pass: res.filter((x) => x === true).length, fail: res.filter((x) => x === false).length, unk: res.filter((x) => x == null).length };
+}
+const isResearch = (s) => !!(db.settings.research || {})[s.id];
+const okMark = (ok) => ok === true ? '<b class="bc-ok">✓ 符合</b>' : ok === false ? '<b class="bc-no">✗ 不符合</b>' : '<b class="bc-unk">查不到</b>';
+const yi = (v) => v == null ? '查不到' : nf(v / 1e8, 2) + ' 億';
+function basicPanelHtml(s) {
+    if (!basicOk(s)) return '';
+    const C = basicCheck(s); const R = isResearch(s);
+    const head = `<div class="panel-header"><span class="panel-title">基本面檢核</span>
+        <button type="button" class="mini-tool-btn btn-xs${R ? ' is-on' : ''}" data-action="research-toggle" data-id="${s.id}">${R ? '已在研究清單' : '加入研究清單'}</button>
+        <button type="button" class="mini-tool-btn btn-xs" data-action="basic-refresh" data-id="${s.id}">重新抓取</button></div>`;
+    if (!C) return `<div class="panel-card bc-panel">${head}<p class="wr-empty-mini">${basicInflight.has(keyOf(s)) ? '正在抓取近 4 年月營收、現金流量表與股本…' : '還沒有資料，按「重新抓取」。'}</p></div>`;
+    const revTxt = C.rev.years.length ? C.rev.years.map((x) => `${x.y}：${yi(x.v)}（<em class="${upCls(x.g)}">${pct(x.g, 1)}</em>）`).join('<br>') : '查不到（需要 4 個完整年度的月營收）';
+    const fcfTxt = C.fcf.years.length ? C.fcf.years.map((x) => `${x.y}：${x.fcf != null ? `<b>${yi(x.fcf)}</b>` : '查不到'}<small>（營業 ${yi(x.ocf)}、資本支出 ${x.capex != null ? yi(Math.abs(x.capex)) : '查不到'}）</small>`).join('')
+        + (C.fcf.ytd ? `<small class="bc-ytd">${ymd(C.fcf.ytd.d)} 今年累計：${yi(C.fcf.ytd.fcf)}</small>` : '') : '查不到';
+    const mTxt = C.mcap.v != null ? `${nf(C.mcap.v, 0)} 億<small>（現價 ${px(C.mcap.price)} × 股本推算股數）</small>` : '查不到';
+    const revD = C.rev.years.length ? `${C.rev.years[0].y}–${C.rev.years[2]?.y ?? C.rev.years[C.rev.years.length - 1].y} 年` : '—';
+    const cfD = C.fcf.last ? `${C.fcf.last.y}/12/31` : '—';
+    return `<div class="panel-card bc-panel">${head}
+        <div class="wr-table-wrap"><table class="wr-table bc-table"><thead><tr><th>條件</th><th>數字</th><th>結果</th><th>資料日期</th></tr></thead><tbody>
+            <tr><td>近 3 年營收每年成長</td><td>${revTxt}</td><td>${okMark(C.rev.ok)}</td><td>${revD}</td></tr>
+            <tr><td>自由現金流為正<small>（最近完整年度）</small></td><td>${fcfTxt}</td><td>${okMark(C.fcf.ok)}</td><td>${cfD}</td></tr>
+            <tr><td>市值 ≥ ${nf(mcapMin(), 0)} 億</td><td>${mTxt}</td><td>${okMark(C.mcap.ok)}</td><td>${C.mcap.d ? '股本 ' + ymd(C.mcap.d) : '—'}</td></tr>
+        </tbody></table></div>
+        ${C.err.length ? `<p class="wr-muted bc-err">部分資料抓不到：${esc(C.err.join('；'))}</p>` : ''}
+        ${notesFold('怎麼算、資料從哪來', '年營收＝當年 12 個月月營收加總（公開資訊觀測站月營收，經 FinMind）；只算已結束的完整年度，不足 4 年就顯示「查不到」。',
+            '自由現金流＝營業活動淨現金流 − 取得不動產、廠房及設備（合併現金流量表，經 FinMind）。台灣財報的現金流是累計數，所以用 12/31 年報數字。',
+            '市值＝現價 × 普通股股本 ÷ 面額 10 元。少數公司面額不是 10 元，市值會失真，請對照證交所或券商資料。',
+            `抓取時間 ${ymd(new Date(C.at))}，7 天內不重抓。數字僅供篩選，讀財報時請以公開資訊觀測站原始報表為準。`)}
+    </div>`;
+}
+/* 研究清單：目標價頁篩選「研究清單」時顯示在最上面 */
+function researchHtml() {
+    const list = stocksSorted().filter(isResearch);
+    const rows = list.map((s) => {
+        const C = basicCheck(s);
+        const cell = (ok, t) => `<td>${okMark(ok)}<small>${t}</small></td>`;
+        if (!basicOk(s)) return `<tr class="is-click" data-action="open-detail" data-id="${s.id}"><td>${symHtml(s)}</td><td colspan="4" class="wr-muted">${isEtf(s) ? 'ETF' : s.market === 'US' ? '美股' : '此股票'}不做基本面檢核</td></tr>`;
+        if (!C) return `<tr class="is-click" data-action="open-detail" data-id="${s.id}"><td>${symHtml(s)}</td><td colspan="4" class="wr-muted">抓取中…</td></tr>`;
+        const g = C.rev.years.map((x) => pct(x.g, 0)).join(' / ');
+        return `<tr class="is-click" data-action="open-detail" data-id="${s.id}"><td>${symHtml(s)}</td>
+            ${cell(C.rev.ok, g)}${cell(C.fcf.ok, C.fcf.last ? `${C.fcf.last.y}：${yi(C.fcf.last.fcf)}` : '')}${cell(C.mcap.ok, C.mcap.v != null ? nf(C.mcap.v, 0) + ' 億' : '')}
+            <td><b class="${C.fail ? 'bc-no' : C.unk ? 'bc-unk' : 'bc-ok'}">${C.pass}/3</b></td></tr>`;
+    }).join('');
+    return `<div class="panel-card bc-research"><div class="panel-header"><span class="panel-title">研究清單 <span class="wr-muted">${list.length} 檔</span></span>
+        <button type="button" class="mini-tool-btn btn-xs" data-action="mcap-min">市值門檻 ${nf(mcapMin(), 0)} 億</button></div>
+        ${list.length ? `<div class="wr-table-wrap"><table class="wr-table bc-table"><thead><tr><th>股票</th><th>近 3 年營收成長</th><th>自由現金流</th><th>市值</th><th>符合</th></tr></thead><tbody>${rows}</tbody></table></div>`
+            : '<p class="wr-empty-mini">還沒有研究中的股票。打開任一台股的詳細頁，在「基本面檢核」按「加入研究清單」。</p>'}</div>`;
+}
+let researchFetching = false;
+async function fetchResearch() {
+    if (researchFetching) return; researchFetching = true;
+    try { for (const s of db.stocks.filter((x) => isResearch(x) && basicOk(x))) { await fetchBasic(s); if (screen === 'target' && ui.tgFilter === 'research') renderTarget(); } } finally { researchFetching = false; }
+}
 const POS_WORDS = ['創新高', '新高', '成長', '增長', '大增', '倍增', '獲利', '利多', '調升', '上修', '看好', '買超', '擴產', '接單', '訂單', '強勁', '優於預期', '轉盈', '漲停', '受惠', '加碼', '回購', '庫藏股', '樂觀', '突破', '拿下', '熱銷', '旺季', '創高', '增資', '大漲', '亮眼', '奪', '雙位數', '處分利益', '進帳', '回溫', '回升', '轉強', '反彈', '漲停', '攻', '利益'];
 const NEG_WORDS = ['衰退', '下滑', '減少', '虧損', '利空', '調降', '下修', '看淡', '賣超', '裁員', '停工', '跌停', '重挫', '疲弱', '低於預期', '轉虧', '罰', '違約', '訴訟', '減產', '砍單', '淡季', '警示', '下跌', '示警', '保守', '衝擊', '大跌', '失守', '降評', '利空', '延後', '暴跌', '關稅', '跌破', '探底', '庫存', '減資', '下市', '全額交割'];
 function newsScore(title) {
@@ -6499,7 +6646,7 @@ function renderTarget0() {
     let rows = book().filter((r) => !ACCT || r.pos.tx.length).map((r) => ({ ...r, ts: targetState(r.s, r.price), an: analysisOf(r.s) }));
     const f = ui.tgFilter;
     rows = rows.map((r) => ({ ...r, adv: advice(r.s) }));
-    rows = rows.filter((r) => !f || (f === 'buy' ? ['strong', 'buy'].includes(r.adv.key) : f === 'held' ? r.pos.shares > 0 : f === 'watch' ? !r.pos.shares : f === 'unset' ? !tp(r.s).target : r.ts.key === f));
+    rows = rows.filter((r) => !f || (f === 'research' ? isResearch(r.s) : f === 'buy' ? ['strong', 'buy'].includes(r.adv.key) : f === 'held' ? r.pos.shares > 0 : f === 'watch' ? !r.pos.shares : f === 'unset' ? !tp(r.s).target : r.ts.key === f));
     rows.sort((a, b) => ui.tgSort === 'name' ? a.s.symbol.localeCompare(b.s.symbol, 'en', { numeric: true })
         : ui.tgSort === 'score' ? (b.an?.score ?? -999) - (a.an?.score ?? -999)
         : ui.tgSort === 'adv' ? b.adv.rank - a.adv.rank || b.adv.score - a.adv.score
@@ -6525,7 +6672,8 @@ function renderTarget0() {
                 <button type="button" class="mini-tool-btn btn-xs" data-action="open-kline" data-id="${s.id}">K 線</button></div>
         </article>`;
     }).join('');
-    body.innerHTML = acctTabsHtml() + (rows.length ? `<div class="wr-cards">${cards}</div>` : `<div class="panel-card"><p class="wr-empty-mini">${ACCT && !book().some((r) => r.pos.tx.length) ? `「${esc(acctName(ACCT))}」還沒有買過任何股票；只想觀察的股票請到「全部帳號」查看。` : '沒有符合篩選條件的股票。'}</p></div>`)
+    if (f === 'research') fetchResearch();
+    body.innerHTML = acctTabsHtml() + (f === 'research' ? researchHtml() : '') + (rows.length ? `<div class="wr-cards">${cards}</div>` : f === 'research' ? '' : `<div class="panel-card"><p class="wr-empty-mini">${ACCT && !book().some((r) => r.pos.tx.length) ? `「${esc(acctName(ACCT))}」還沒有買過任何股票；只想觀察的股票請到「全部帳號」查看。` : '沒有符合篩選條件的股票。'}</p></div>`)
         + `<div class="panel-card wr-mt tg-help">${notesFold('目標價怎麼算、區間條怎麼看', '目標價預設<b>自動判定</b>：配息穩定、殖利率 3% 以上的股票用<b>股利法</b>——看這檔股票<b>自己過去 5 年</b>的殖利率高低，殖利率回到高檔時的價格是便宜價、回到低檔時是目標價；配息少的個股用<b>本益比法</b>——依過去 5 年本益比的高低乘上每股盈餘；兩者都不適用時才用<b>技術面</b>（下方支撐、上方壓力）。',
             '判定結果會保留，到價或跌破時持續提醒；技術面每 30 天依最新股價重新判定，配息或財報資料更新時，股利法與本益比法會自動重算。點卡片可改成手動輸入或重新判定。', '區間條：綠線＝便宜價、紅線＝停損價、藍線＝目標價、橘線＝你的平均成本、黑點＝現價。', '「距離」的百分比是以現價計算：目標價 +10% 代表股價還要漲 10% 才會到目標價。')}</div>`;
     applyGeometry(body);
@@ -7495,7 +7643,9 @@ function submitTxn() {
 /* 股票詳情 */
 let detailSid = null;
 let detailAcct = null;
-function openDetail(sid) { if (!stockById(sid)) return; detailSid = sid; detailAcct = ['hold', 'target', 'board'].includes(screen) ? viewAcct() : null; refreshDetail(); openDialog($('#detail-dialog')); }
+function openDetail(sid) { if (!stockById(sid)) return; detailSid = sid; detailAcct = ['hold', 'target', 'board'].includes(screen) ? viewAcct() : null; refreshDetail(); openDialog($('#detail-dialog'));
+    const s = stockById(sid); if (basicOk(s) && (!basicData[keyOf(s)] || Date.now() - basicData[keyOf(s)].at > 7 * 86400e3)) { const p = fetchBasic(s); refreshDetail(); p.then(() => { if (detailSid === sid && $('#detail-dialog').classList.contains('open')) refreshDetail(); }); }
+}
 function refreshDetail() { withAcct(detailAcct, refreshDetail0); }
 function refreshDetail0() {
     const s = stockById(detailSid); if (!s) { closeDialog($('#detail-dialog')); return; }
@@ -7528,6 +7678,7 @@ function refreshDetail0() {
         ${s.note ? `<p class="wr-desc">${esc(s.note)}</p>` : ''}
         ${an ? `<div class="an-summary" style="margin-bottom:12px">技術面 <b class="${an.vcls}">${esc(an.verdict)}</b>（${an.score > 0 ? '+' : ''}${an.score}）・${esc(an.trend)}・${an.sig.filter((x) => x.w >= 2).map((x) => esc(x.title)).join('、') || '沒有強烈訊號'}</div>` : ''}
         ${fundPanelHtml(s)}
+        ${basicPanelHtml(s)}
         <h3 class="wr-sec">交易紀錄 <span class="wr-muted">${pos.tx.length} 筆</span></h3>
         ${pos.tx.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>日期</th>${byAcct.length > 1 ? '<th>帳號</th>' : ''}<th>類別</th><th class="num">股數</th><th class="num">價格／金額</th><th class="num">手續費＋稅</th><th class="num">已實現損益</th><th>備註</th></tr></thead><tbody>
             ${[...pos.tx].reverse().map((t) => `<tr class="is-click" data-action="edit-txn" data-id="${t.id}"><td>${ymd(t.date)}</td>${byAcct.length > 1 ? `<td>${acctTag(acctOf(t))}</td>` : ''}<td><span class="tx-pill ${t.type}">${TX_TEXT[t.type]}</span></td>
@@ -7768,6 +7919,12 @@ const actions = {
     'plan-down': (i) => { i = Number(i); const P = planOf(); if (i >= P.items.length - 1) return; [P.items[i + 1], P.items[i]] = [P.items[i], P.items[i + 1]]; savePlan(P); },
     'plan-ack': (i) => { const P = planOf(); if (P.items[Number(i)]) P.items[Number(i)].ack = true; savePlan(P); },
     'plan-buy': (id, el) => { openTxnForm(null, id); if (el.dataset.acct) $('#tf-acct').value = el.dataset.acct; renderTxnPick(); $('#tf-type').value = 'buy'; $('#tf-shares').value = el.dataset.sh || ''; $('#tf-fee').dataset.manual = ''; syncTxnType(); },
+    'research-toggle': (id) => { const s = stockById(id); if (!s) return; const m = { ...(db.settings.research || {}) }; const on = !m[id]; if (on) m[id] = Date.now(); else delete m[id];
+        db.settings = { ...db.settings, research: m }; db.settingsAt = Date.now(); commit(); toast(on ? '已加入研究清單（目標價頁篩選「研究清單」可看）' : '已移出研究清單', 'success'); if ($('#detail-dialog').classList.contains('open')) refreshDetail(); },
+    'basic-refresh': async (id, el) => { const s = stockById(id); if (!s) return; el.disabled = true; el.textContent = '抓取中…'; await fetchBasic(s, true); const B = basicData[keyOf(s)];
+        toast(B && !B.err.length ? '已更新基本面檢核' : '部分資料抓不到：' + (B?.err?.join('；') || '網路無法連線'), B && !B.err.length ? 'success' : 'warning'); if ($('#detail-dialog').classList.contains('open')) refreshDetail(); renderAll(); },
+    'mcap-min': async () => { const v = await promptBox('市值門檻（億元）', '研究清單用來判斷「市值夠大」的門檻。3,000 億約等於 100 億美元。', String(mcapMin())); if (v == null) return; const n = num(v);
+        if (!n || n <= 0) { toast('請輸入大於 0 的數字', 'warning'); return; } db.settings = { ...db.settings, mcapMin: n }; db.settingsAt = Date.now(); commit(); },
     'fund-refresh': async (id, el) => { const s = stockById(id); if (!s) return; el.disabled = true; el.textContent = '抓取中…'; await fetchFund(s, true); const fd = fundOf(s); toast(fd && (fd.rev || fd.inst || fd.news.length) ? '已更新月營收、法人與新聞' : '抓不到資料：' + (fd?.err?.join('；') || '網路無法連線'), fd && (fd.rev || fd.inst || fd.news.length) ? 'success' : 'warning'); analysisCache.clear(); renderAll(); },
     'hold-sort': (k) => { const hs = ui.holdSort || { k: 'val', d: -1 }; ui.holdSort = { k, d: hs.k === k ? -hs.d : (k === 'name' ? 1 : -1) }; if (screen === 'board') renderBoard(); else renderHold(); },
     'sell-txn': (id, el) => {
@@ -7906,7 +8063,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612132233';
+<script>window.SC_BUILD = '202612132247';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

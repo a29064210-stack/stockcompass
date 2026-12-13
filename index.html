@@ -2206,6 +2206,14 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .dq-total b{font-size: 16px; color: var(--text-primary); font-variant-numeric: tabular-nums;}
 @media (max-width: 760px){ .dq-list li{grid-template-columns: minmax(0, 1fr) 110px;} }
 
+/* K 線分析的名詞說明 */
+.gl-term{all: unset; display: inline; cursor: help; color: inherit; font: inherit; border-bottom: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); padding-bottom: 0;}
+.gl-term:hover{color: var(--accent); border-bottom-style: solid;}
+.gl-term:focus-visible{outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px;}
+#gl-pop{position: fixed; z-index: 9999; padding: 12px 14px; border-radius: 12px; background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); font-size: 13.5px; line-height: 1.65;}
+#gl-pop b{display: block; margin-bottom: 4px; font-size: 14px; color: var(--accent);}
+#gl-pop p{margin: 0; color: var(--text-secondary);}
+.gl-hint{margin: 6px 2px 0; font-size: 12px; color: var(--text-muted);}
 
 .wr-app .brand-title{display: block;}
 
@@ -6658,6 +6666,118 @@ function bindIntraday(s) {
     svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move); svg.addEventListener('pointerleave', leave);
 }
 let kPending = false;
+/* ---------------- K 線分析的名詞說明：點有虛線底線的名詞，跳出白話解釋 ---------------- */
+const GLOSSARY = {
+    '黃金交叉': '短天期均線由下往上穿過長天期均線（這裡是 5 日線穿過月線），代表最近買氣轉強，常被當成偏多訊號。',
+    '死亡交叉': '短天期均線由上往下跌破長天期均線，代表最近賣壓轉強，常被當成偏空訊號。',
+    '均線糾結': '幾條均線擠在一起、方向不一致，代表多空還沒分出勝負，接下來容易突然往某一邊走。',
+    '多頭排列': '短、中、長期均線由上到下依序排好（5 日線 > 月線 > 季線），代表各種週期的人都在賺錢，趨勢偏多。',
+    '空頭排列': '短、中、長期均線由下到上依序排好，代表各種週期的人都在虧錢，趨勢偏空。',
+    '上升趨勢': '股價在月線之上、月線又在季線之上，整體方向往上。',
+    '下降趨勢': '股價在月線之下、月線又在季線之下，整體方向往下。',
+    '月線': '最近 20 個交易日（約一個月）收盤價的平均，常用來看短中期方向；股價站上月線代表近一個月買進的人平均是賺錢的。',
+    '季線': '最近 60 個交易日（約一季）收盤價的平均，用來看中期趨勢，很多人把它當成多空分界。',
+    '年線': '最近 240 個交易日（約一年）收盤價的平均，用來看長期趨勢。',
+    '均線': '一段期間收盤價的平均值連成的線，用來看股價大方向；天數越長越平滑、反應越慢。',
+    'MA5': '5 日均線（約一週的平均價），反應最快。',
+    'MA20': '20 日均線，也就是月線。',
+    'MA60': '60 日均線，也就是季線。',
+    'MA120': '120 日均線，也就是半年線。',
+    'MA240': '240 日均線，也就是年線。',
+    'KD': '用最近 9 天的高低點，看收盤價落在區間的哪個位置（0～100）。80 以上代表漲多、偏熱，20 以下代表跌深、偏冷；K 線穿過 D 線時常被當成轉折訊號。',
+    'RSI': '相對強弱指標（0～100），比較最近漲的力道和跌的力道。70 以上代表漲得急、可能過熱，30 以下代表跌得急、可能超跌。',
+    'MACD': '用快慢兩條均線的差距看「動能」。柱狀體在零軸之上且變長代表上漲力道增強，在零軸之下且變長代表下跌力道增強。',
+    'DIF': 'MACD 裡的快線，是短期與長期均線的差距；DIF 在 MACD 線之上代表短期動能較強。',
+    '空方柱': 'MACD 柱狀體在零軸之下，代表下跌的力道大於上漲；柱子變長代表賣壓在增加。',
+    '多方柱': 'MACD 柱狀體在零軸之上，代表上漲的力道大於下跌；柱子變長代表買氣在增加。',
+    '布林通道': '以月線為中心，上下各加減兩個標準差畫出的通道，大部分時間股價會在通道內。碰到上軌代表相對偏貴，碰到下軌代表相對偏便宜；通道變窄常代表快要出現大行情。',
+    '布林上／下軌': '布林通道的上緣與下緣，大致是近期股價的高低範圍。',
+    '支撐': '股價跌到這附近時，過去常有人買進而止跌的價位，例如前波低點或均線。跌破支撐代表可能再往下。',
+    '壓力': '股價漲到這附近時，過去常有人賣出而漲不上去的價位，例如前波高點。突破壓力代表可能再往上。',
+    '前高': '前一波上漲的最高點，常成為之後的壓力。',
+    '前低': '前一波下跌的最低點，常成為之後的支撐。',
+    '技術評分': '系統把均線、KD、RSI、MACD 等指標的多空訊號加總成一個分數，正分偏多、負分偏空，絕對值越大訊號越強。',
+    '偏多': '各項訊號整體偏向上漲。',
+    '偏空': '各項訊號整體偏向下跌。',
+    '損益兩平價': '把手續費、交易稅都算進去後，賣在這個價格剛好不賺不賠。',
+    '防守價': '跌破就要考慮賣出的價位，取停損價與移動停利價中較高的那一個。',
+    '停損價': '你設定的最多能接受的跌幅價位，跌破代表當初的判斷可能錯了。',
+    '停利價': '你設定的目標價，到了可以考慮先賣一部分把獲利放進口袋。',
+    '移動停利': '持有期間的最高收盤價往下 15% 當成出場價，股價越漲出場價跟著往上調，用來保住已經賺到的錢。',
+    '理想買點': '系統建議的進場價，通常是合理價、月線或支撐附近中較低的價位。',
+    '合理價': '依你設定的便宜價與目標價推算的中間價位，高於它代表不算便宜。',
+    '報酬風險比': '往上到目標價的空間，和往下到停損價的距離相比；上漲空間大於下跌風險才比較划算。',
+    '填息': '除息後股價又漲回除息前的價格，代表領到的股利沒有被股價下跌吃掉，是存股很重要的指標。',
+    '殖利率': '一年配到的股利除以股價，例如 100 元的股票配 5 元就是 5%。',
+    '成本殖利率': '一年配到的股利除以你的平均買進成本，看你自己的實際收益率。',
+    '本益比': '股價除以每股盈餘，代表用現在的價格要幾年的獲利才能回本；越低通常越便宜，但要和同產業比較。',
+    '融資': '跟券商借錢買股票。融資增加代表散戶看多、用槓桿買進，過多時股價下跌容易引發斷頭賣壓。',
+    '融券': '跟券商借股票先賣出，等下跌再買回賺差價。融券增加代表看空的人變多。',
+    '三大法人': '外資、投信（基金公司）、自營商（券商自己的部位）的合稱，資金大，買賣常影響股價方向。',
+    '外資': '外國的投資機構，台股最大的法人，連續買超常帶動股價上漲。',
+    '投信': '國內的基金公司，常在季底、年底作帳，連續買超的中小型股常有表現。',
+    '自營商': '券商用自己的錢操作的部位，進出比較短線。',
+    '籌碼': '看是誰在買賣這檔股票（法人、大戶、散戶、融資），用來判斷股價背後的資金動向。',
+    '月營收': '公司每個月公布的營業收入，和去年同月比（年增率）可以看生意是不是變好。',
+    '回測': '把一套買賣規則套到過去的股價上，模擬如果當時照做會賺還是賠，用來檢查規則有沒有用。',
+    '還原除權息': '把過去配息、配股造成的股價下跌補回去，讓 K 線和技術指標不會因為除息出現假的大跌。',
+    '成交量': '當天買賣成交的股數，量大代表很多人在交易；上漲時量增通常比較健康。',
+};
+const GL_RE = new RegExp('(' + Object.keys(GLOSSARY).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\／]/g, (c) => (c === '／' ? '／' : '\\' + c))).join('|') + ')');
+function applyGlossary(root) {
+    if (!root) return;
+    const scopes = root.querySelectorAll('.k-pane');
+    (scopes.length ? scopes : [root]).forEach((sc) => {
+        const done = new Set((sc.dataset.gl || '').split('|').filter(Boolean));
+        const walker = document.createTreeWalker(sc, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() && !n.parentElement.closest('button, a, input, select, textarea, svg, .gl-term, script, style, [data-nogl]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach((n) => {
+            let text = n.nodeValue; const frag = document.createDocumentFragment(); let changed = false;
+            for (let guard = 0; guard < 20; guard++) {
+                const m = text.match(GL_RE); if (!m) break;
+                const term = m[1];
+                if (done.has(term)) { frag.appendChild(document.createTextNode(text.slice(0, m.index + term.length))); text = text.slice(m.index + term.length); continue; }
+                done.add(term); changed = true;
+                if (m.index) frag.appendChild(document.createTextNode(text.slice(0, m.index)));
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'gl-term'; b.dataset.gl = term; b.textContent = term; b.setAttribute('aria-label', `${term}：點一下看說明`);
+                frag.appendChild(b); text = text.slice(m.index + term.length);
+            }
+            if (!changed) return;
+            if (text) frag.appendChild(document.createTextNode(text));
+            n.parentNode.replaceChild(frag, n);
+        });
+        sc.dataset.gl = [...done].join('|');
+    });
+}
+function glPop(btn) {
+    let pop = $('#gl-pop');
+    if (!pop) { pop = document.createElement('div'); pop.id = 'gl-pop'; pop.setAttribute('role', 'tooltip'); document.body.appendChild(pop); }
+    if (pop._for === btn && !pop.hidden) { pop.hidden = true; pop._for = null; return; }
+    const term = btn.dataset.gl; pop.innerHTML = `<b>${esc(term)}</b><p>${esc(GLOSSARY[term] || '')}</p>`;
+    pop.hidden = false; pop._for = btn;
+    const r = btn.getBoundingClientRect(); const w = Math.min(320, window.innerWidth - 24);
+    pop.style.width = w + 'px';
+    const left = clamp(r.left + r.width / 2 - w / 2, 12, window.innerWidth - w - 12);
+    pop.style.left = left + 'px';
+    const h = pop.offsetHeight; const below = r.bottom + 8 + h < window.innerHeight - 70;
+    pop.style.top = (below ? r.bottom + 8 : Math.max(8, r.top - h - 8)) + 'px';
+}
+document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.gl-term');
+    if (t) { e.preventDefault(); e.stopPropagation(); glPop(t); return; }
+    const pop = $('#gl-pop'); if (pop && !pop.hidden && !e.target.closest('#gl-pop')) { pop.hidden = true; pop._for = null; }
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const pop = $('#gl-pop'); if (pop) pop.hidden = true; } });
+window.addEventListener('scroll', () => { const pop = $('#gl-pop'); if (pop && !pop.hidden) { pop.hidden = true; pop._for = null; } }, { passive: true });
+(() => {
+    const kb = document.getElementById('kline-body'); if (!kb) return;
+    let tm = 0;
+    new MutationObserver((ms) => {
+        /* 只在分析內容換掉時處理；滑過 K 線時的資訊列更新不用 */
+        const hit = ms.some((m) => (m.target.closest && m.target.closest('.k-pane')) || [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches('.k-pane') || n.querySelector('.k-pane'))));
+        if (hit) { clearTimeout(tm); tm = setTimeout(() => applyGlossary(kb), 60); }
+    }).observe(kb, { childList: true, subtree: true });
+})();
 function renderKline() {
     /* 選股選單開著時不要重畫（背景資料更新會把選單關掉），關閉後再補畫 */
     if ($('#k-pick')?.classList.contains('is-open')) { kPending = true; return; }
@@ -6883,7 +7003,7 @@ function klineDigestHtml(s, an, pos) {
     if (T.target && price >= T.target) rows.push(['提醒', `<span class="wr-red">已達目標價 ${px(T.target, mk)}</span>`]);
     else if (T.stop && price <= T.stop) rows.push(['提醒', `<span class="wr-red">已跌破停損價 ${px(T.stop, mk)}</span>`]);
     return `<div class="panel-card kline-digest"><div class="panel-header"><span class="panel-title">${hasCx ? '關鍵價位與持股' : '重點整理'}</span><span class="wr-muted">${ymd(an.last.d)} 收盤・現價 ${px(price, mk)}</span></div>
-        <dl class="dg-list">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
+        <dl class="dg-list">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div><p class="gl-hint" data-nogl>有虛線底線的名詞，點一下可以看白話說明。</p>`;
 }
 function analysisHtml(s, an, pos) {
     const mk = s.market, last = an.last, prev = an.prev, price = last.c;
@@ -7728,7 +7848,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612112319';
+<script>window.SC_BUILD = '202612132223';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

@@ -2252,6 +2252,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
     .bc-panel .bc-table td:nth-child(4)::before{content: "資料日期：";}
 }
 .bc-table td small + b, .bc-table td small + span{display: inline-block; margin-top: 6px;} .bc-ytd{margin-top: 6px;}
+.wr-detail-grid small em{font-style: normal; font-weight: 700;}
 
 .wr-app .brand-title{display: block;}
 
@@ -5898,6 +5899,19 @@ function xirr(flows) {
     for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (Math.abs(fm) < 1e-6) return mid; if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; } }
     return (lo + hi) / 2;
 }
+/* 交易轉成現金流：買進為負、賣出與現金股利為正 */
+function txFlows(tx) {
+    return tx.map((t) => t.type === 'buy' ? { d: t.date, v: -(t.shares * t.price + (t.fee || 0)), y: t.date.slice(0, 4), k: 'buy' }
+        : t.type === 'sell' ? { d: t.date, v: t.shares * t.price - (t.fee || 0) - (t.tax || 0), y: t.date.slice(0, 4), k: 'sell' }
+        : t.type === 'cdiv' ? { d: t.date, v: Number(t.amount) || 0, y: t.date.slice(0, 4), k: 'div' } : null).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d));
+}
+/* 年化報酬：依 GIPS 投資績效標準，期間未滿 1 年不年化（短期數字年化後會被放大得很誇張） */
+function annualized(flows, val) {
+    if (!flows.length) return { irr: null, short: false };
+    const days = (today0() - parseD(flows[0].d)) / DAY;
+    if (days < 365) return { irr: null, short: true, days };
+    return { irr: val > 0 || flows.some((f) => f.k === 'sell') ? xirr([...flows, { d: fmtD(today0()), v: val || 0 }]) : null, short: false, days };
+}
 /* 股利報稅參考：依年度（與帳號）整理現金股利、配股面額、二代健保，估算 8.5% 可抵減稅額 */
 const nhiOf = (t) => { const m = /扣二代健保\s*([\d,]+)/.exec(t.note || ''); return m ? Number(m[1].replace(/,/g, '')) : 0; };
 function divTaxHtml() {
@@ -5923,16 +5937,9 @@ function divTaxHtml() {
 }
 function returnsHtml(rows) {
     const TX = txAll(); if (!TX.length) return '';
-    const flows = [];
-    TX.forEach((t) => {
-        const s = stockById(t.stockId); if (!s) return;
-        if (t.type === 'buy') flows.push({ d: t.date, v: -(t.shares * t.price + (t.fee || 0)), y: t.date.slice(0, 4), k: 'buy' });
-        else if (t.type === 'sell') flows.push({ d: t.date, v: t.shares * t.price - (t.fee || 0) - (t.tax || 0), y: t.date.slice(0, 4), k: 'sell' });
-        else if (t.type === 'cdiv') flows.push({ d: t.date, v: Number(t.amount) || 0, y: t.date.slice(0, 4), k: 'div' });
-    });
-    flows.sort((a, b) => a.d.localeCompare(b.d));
+    const flows = txFlows(TX.filter((t) => stockById(t.stockId)));
     const val = sum(rows, (r) => (r.pos.shares && r.val != null ? r.val : 0));
-    const irr = val > 0 || flows.some((f) => f.k === 'sell') ? xirr([...flows, { d: fmtD(today0()), v: val }]) : null;
+    const A = annualized(flows, val); const irr = A.irr;
     const years = [...new Set(flows.map((f) => f.y))].sort().reverse();
     const realizedBy = {}; db.stocks.forEach((s) => { const p = position(s.id); p.tx.forEach((t) => { if (p.sellPnl.has(t.id)) realizedBy[t.date.slice(0, 4)] = (realizedBy[t.date.slice(0, 4)] || 0) + p.sellPnl.get(t.id); }); });
     const months = []; for (let i = 11; i >= 0; i--) { const d = new Date(today0().getFullYear(), today0().getMonth() - i, 1); months.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); }
@@ -5940,7 +5947,7 @@ function returnsHtml(rows) {
     const mx = Math.max(1, ...mDiv);
     const invested = -sum(flows.filter((f) => f.k === 'buy'), (f) => f.v);
     return `<div class="panel-card ret-panel" data-fold="ret"><div class="panel-header"><span class="panel-title">報酬分析</span><span class="wr-muted">依你的交易紀錄計算</span></div>
-        <div class="ret-top"><div class="ret-irr"><span>年化報酬率（考慮每筆投入的時間）</span><b class="${upCls(irr)}">${irr == null ? '—' : pct(irr * 100, 2)}</b><small>累計投入 ${money(invested)}・目前市值 ${money(val)}</small></div>
+        <div class="ret-top"><div class="ret-irr"><span>年化報酬率（考慮每筆投入的時間）</span><b class="${upCls(irr)}">${irr == null ? '—' : pct(irr * 100, 2)}</b>${A.short ? `<small>第一筆交易到今天未滿 1 年，依投資績效標準不計年化，請看含息總報酬</small>` : ''}<small>累計投入 ${money(invested)}・目前市值 ${money(val)}</small></div>
             <div class="ret-mdiv"><span>近 12 個月股利</span><div class="ret-bars">${mDiv.map((v, i) => `<span title="${months[i]}：${money(v)} 元"><i data-h="${(v / mx * 100).toFixed(1)}" class="${v ? '' : 'is-zero'}"></i><small>${Number(months[i].slice(5))}</small></span>`).join('')}</div>
                 <small>合計 <b>${money(sum(mDiv, (v) => v))}</b> 元・平均每月 ${money(sum(mDiv, (v) => v) / 12)} 元</small></div></div>
         <div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>年度</th><th class="num">買進金額</th><th class="num">賣出金額</th><th class="num">已實現損益</th><th class="num">現金股利</th></tr></thead><tbody>
@@ -7263,6 +7270,7 @@ ${acctSettingsHtml()}
             ['已實現損益', '賣出金額 − 賣出手續費 − 證交稅 − 賣出股數 × 平均成本。'],
             ['未實現損益', '現價 × 持有股數 − 持有成本（未扣將來賣出的手續費與稅）。'],
             ['含息總報酬', '（未實現損益 ＋ 已實現損益 ＋ 累計現金股利）÷ 累計買進金額（含手續費）。'],
+            ['年化報酬（XIRR）', '把每筆買進（負）、賣出與現金股利（正）和目前市值當成現金流，求出讓淨現值為 0 的年報酬率，與 Excel 的 XIRR 函數相同。依 GIPS 投資績效標準，期間未滿 1 年不年化。市值未扣賣出時的手續費與交易稅。'],
             ['殖利率', '近 12 個月現金股利 ÷ 股價；成本殖利率是除以平均成本。'],
         ]],
         ['估價：便宜價、合理價、目標價', [
@@ -7658,6 +7666,7 @@ function refreshDetail0() {
     const cell = (label, v, cls = '', sub = '') => `<div>${label}<b class="${cls}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const totalRet = pos.invested ? ((pnl || 0) + pos.realized + pos.div) / pos.invested * 100 : null;
     const pnlMap = pos.sellPnl;
+    const AN = pos.tx.length ? annualized(txFlows(pos.tx), val) : null;
     $('#detail-body').innerHTML = `
         <div class="wr-detail-grid">
             ${cell('現價', price != null ? px(price, mk) : '—', q ? upCls(q.chg) : '', q ? `${q.prev != null ? `${spx(q.chg, mk)}（${pct(q.chgPct)}）・` : ''}${ymd(q.date)}` : '還沒有股價')}
@@ -7667,7 +7676,7 @@ function refreshDetail0() {
             ${cell('未實現損益', smoney(pnl), upCls(pnl), pos.cost ? pct(pnl / pos.cost * 100) : '')}
             ${cell('已實現損益', smoney(pos.realized), upCls(pos.realized))}
             ${cell('累計股利', money(pos.div), '', pos.div1y && pos.cost ? `近一年 ${money(pos.div1y)}・成本殖利率 ${nf(pos.div1y / pos.cost * 100, 2)}%` : '')}
-            ${cell('含息總報酬', pct(totalRet), upCls(totalRet), pos.first ? `首次買進 ${ymd(pos.first)}` : '')}
+            ${cell('含息總報酬', pct(totalRet), upCls(totalRet), [AN ? (AN.short ? '未滿 1 年不計年化' : AN.irr != null ? `年化 <em class="${upCls(AN.irr)}">${pct(AN.irr * 100, 2)}</em>` : '') : '', pos.first ? `首次買進 ${ymd(pos.first)}` : ''].filter(Boolean).join('・'))}
         </div>
         ${byAcct.length > 1 ? `<div class="acct-split">${byAcct.map((x) => `<div>${acctTag(x.a.id)}<b>${sharesText(x.p.shares, mk)}</b><small>${x.p.shares ? `平均成本 ${px(x.p.avg, mk)}${price != null ? `・<span class="${upCls(price - x.p.avg)}">${pct((price - x.p.avg) / x.p.avg * 100, 1)}</span>` : ''}` : '已出清'}</small></div>`).join('')}</div>` : ''}
         <div class="adv-stack${pos.shares ? ' is-duo' : ''}">${pos.shares ? sellBoxesHtml(s, true) : ''}${adviceBoxHtml(s, advice(s), true)}</div>
@@ -8063,7 +8072,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612132247';
+<script>window.SC_BUILD = '202612132319';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

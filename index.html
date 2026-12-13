@@ -2214,6 +2214,16 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 #gl-pop b{display: block; margin-bottom: 4px; font-size: 14px; color: var(--accent);}
 #gl-pop p{margin: 0; color: var(--text-secondary);}
 .gl-hint{margin: 6px 2px 0; font-size: 12px; color: var(--text-muted);}
+/* 設定：計算方式與依據 */
+.calc-doc .cd-sec{border-top: 1px solid var(--border-subtle); padding: 2px 0;}
+.calc-doc .cd-sec > summary{cursor: pointer; padding: 10px 2px; font-weight: 700; font-size: 14px; color: var(--text-primary); list-style: none; display: flex; justify-content: space-between; align-items: center;}
+.calc-doc .cd-sec > summary::-webkit-details-marker{display: none;}
+.calc-doc .cd-sec > summary::after{content: "＋"; color: var(--text-muted); font-weight: 400;}
+.calc-doc .cd-sec[open] > summary::after{content: "－";}
+.calc-doc dl{margin: 0 0 10px; display: grid; gap: 8px;}
+.calc-doc dt{font-size: 13px; font-weight: 700; color: var(--text-secondary);}
+.calc-doc dd{margin: 2px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-primary);}
+.calc-doc .cd-foot{margin-top: 8px;}
 
 .wr-app .brand-title{display: block;}
 
@@ -3403,7 +3413,7 @@ const TX_TEXT = { buy: '買進', sell: '賣出', cdiv: '現金股利', sdiv: '�
 const SET_DEFAULT = { feeMinOdd: 1, adjust: true, live: true, accounts: [{ id: 'a1', name: '帳號一' }, { id: 'a2', name: '帳號二' }], stopStyle: 'hold', trailPct: 15, notify: false, divCheap: 15, divFair: 20, divExp: 30, token: '', feeRate: 0.1425, feeDiscount: 1, feeMin: 20, taxRate: 0.3, etfTaxRate: 0.1, colorMode: 'tw', autoRefresh: true, staleHours: 4 };
 
 /* 固定不變的設定（台股法定費率、股利法備用倍數），不在設定頁顯示 */
-const SET_FIXED = { feeRate: 0.1425, feeDiscount: 1, feeMin: 20, feeMinOdd: 1, taxRate: 0.3, etfTaxRate: 0.1, divCheap: 15, divFair: 20, divExp: 30 };
+const SET_FIXED = { feeRate: 0.1425, feeDiscount: 1, feeMin: 20, feeMinOdd: 1, taxRate: 0.3, etfTaxRate: 0.1, divCheap: 16, divFair: 20, divExp: 32 };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4395,12 +4405,18 @@ function perTargets(s, price, tech) {
             `便宜價＝每股盈餘 × ${nf(P.lo, 1)} 倍（本益比回到過去低檔時的價格）`, `合理價＝每股盈餘 × ${nf(P.mid, 1)} 倍`, `目標價（昂貴價）＝每股盈餘 × ${nf(P.hi, 1)} 倍`,
             stop ? `停損價：${tech.stopWhy}（停損是給持有者控制風險用的，依現在的股價計算）` : '停損價：股價資料不足，暫不設定'] };
 }
+/* 證交稅率（%）：股票 0.3、股票型 ETF 0.1；債券 ETF（代號 B 結尾）依證券交易稅條例第 2 條之 1 停徵 */
+function sellTaxPct(s) {
+    if (!s || s.market === 'US') return 0;
+    if (/^\d{5,6}B$/.test(String(s.symbol || '').toUpperCase())) return 0;
+    return isEtf(s) ? Number(db.settings.etfTaxRate) || 0 : Number(db.settings.taxRate) || 0;
+}
 function computeAuto(s) {
     const mode = s.tpMode || 'auto';
     const q = quote(s); const price = q ? q.price : null;
     if (!price) return null;
     const mk = s.market;
-    const st = db.settings; const m1 = Number(st.divCheap) || 15, m2 = Number(st.divFair) || 20, m3 = Number(st.divExp) || 30;
+    const st = db.settings; const m1 = Number(st.divCheap) || 16, m2 = Number(st.divFair) || 20, m3 = Number(st.divExp) || 32;
     const dps = dpsOf(s);
     const tech = techTargets(s);
     const yb = yieldBand(s);
@@ -4904,7 +4920,7 @@ function sellAdvice(s) {
     const gain = pos.avg ? (price - pos.avg) / pos.avg * 100 : 0;
     /* 損益兩平價：賣出後扣掉手續費與交易稅剛好不賠的價格 */
     const st = db.settings;
-    const costRate = mk === 'US' ? 0 : (Number(st.feeRate) || 0) / 100 * (Number(st.feeDiscount) || 1) + (/^00\d+B$/.test(s.symbol) ? 0 : isEtf(s) ? Number(st.etfTaxRate) || 0 : Number(st.taxRate) || 0) / 100;
+    const costRate = mk === 'US' ? 0 : (Number(st.feeRate) || 0) / 100 * (Number(st.feeDiscount) || 1) + sellTaxPct(s) / 100;
     const breakeven = roundTick(pos.avg / (1 - costRate) + (mk === 'US' ? 0 : 0.001), mk);
     const profitable = price > breakeven;
     const unreal = Math.round(pos.shares * price - feeFor(s, pos.shares, price) - taxFor(s, pos.shares, price) - pos.cost);
@@ -4940,7 +4956,7 @@ function sellAdvice(s) {
     }
     if (T.method === 'div' && T.dps) {
         const y = T.dps / price * 100;
-        if (y < 100 / (Number(st.divExp) || 30) && profitable) sell.push(`以現價計算殖利率只剩 ${nf(y, 2)}%，存股價值偏低`);
+        if (y < 100 / (Number(st.divExp) || 32) && profitable) sell.push(`以現價計算殖利率只剩 ${nf(y, 2)}%，存股價值偏低`);
         else if (y >= 100 / (Number(st.divFair) || 20)) { sc += 1; keep.push(`殖利率 ${nf(y, 2)}%，適合繼續領息`); }
     }
     fundFactors(fd).forEach((f) => { if (f.t > 0) { sc += f.w; keep.push(f.text); } else { sc -= f.w; sell.push(f.text); } });
@@ -7086,18 +7102,60 @@ ${acctSettingsHtml()}
             <div class="wr-actions"><button type="button" class="mini-tool-btn" data-action="load-sample">載入範例資料</button>
                 <button type="button" class="mini-tool-btn btn-text btn-danger" data-action="clear-all">清除所有資料</button></div>
             ${notesFold('說明', syncOn() ? '已開啟雲端同步：資料同時存在這個裝置與 Google 試算表，手機和電腦會自動同步。' : '目前資料只存在<b>這個裝置的這個瀏覽器</b>；想讓手機和電腦看到同一份資料，請設定上方的「雲端同步」。', '開啟雲端同步時，「清除所有資料」會連其他裝置的資料一起清除。')}</div>
+        <div class="panel-card calc-doc"><div class="panel-header"><span class="panel-title">計算方式與依據</span><span class="wr-muted">法規與通用公式</span></div>
+            <p class="wr-desc">稅費依現行法規計算；技術指標採國際通用的原始定義與台灣券商慣用參數；估價採台灣存股常用的公開方法。標示「系統規則」的部分是 StockCompass 自己的判斷方式，不是官方標準。</p>
+            ${[
+        ['交易成本（法規）', [
+            ['券商手續費', '成交金額 × 0.1425%（證券商收費上限），整股最低 20 元；買進、賣出各收一次。券商若有折扣，實際以對帳單為準。'],
+            ['證券交易稅', '只在賣出時收：一般股票 0.3%、股票型 ETF 0.1%（證券交易稅條例第 2 條）；債券 ETF（代號 B 結尾）停徵（同條例第 2 條之 1）。'],
+            ['二代健保補充保費', '單次入帳的股利達 20,000 元時扣 2.11%（全民健康保險法第 31 條，健保署規定），未達不扣。'],
+        ]],
+        ['損益與報酬', [
+            ['平均成本', '（所有買進金額 ＋ 買進手續費）÷ 持有股數；賣出時依平均成本沖銷，與多數券商「平均成本法」相同。'],
+            ['已實現損益', '賣出金額 − 賣出手續費 − 證交稅 − 賣出股數 × 平均成本。'],
+            ['未實現損益', '現價 × 持有股數 − 持有成本（未扣將來賣出的手續費與稅）。'],
+            ['含息總報酬', '（未實現損益 ＋ 已實現損益 ＋ 累計現金股利）÷ 累計買進金額（含手續費）。'],
+            ['殖利率', '近 12 個月現金股利 ÷ 股價；成本殖利率是除以平均成本。'],
+        ]],
+        ['估價：便宜價、合理價、目標價', [
+            ['殖利率區間法（優先）', '用證交所公布的個股每日殖利率（近 5 年）：殖利率在過去高檔時的價格為便宜價、中位數為合理價、低檔為目標價。股價 ＝ 股利 ÷ 殖利率。'],
+            ['平均現金股利法（資料不足時）', '近 5 年平均現金股利 × 16／20／32，分別是便宜價／合理價／昂貴價，相當於殖利率 6.25%／5%／3.125%，是台灣存股常用的估價方式。'],
+            ['本益比區間法（配息少的股票）', '近四季每股盈餘 × 過去 5 年本益比的低檔／中位數／高檔（本益比河流圖的概念）；每股盈餘 ＝ 收盤價 ÷ 證交所公布的本益比。'],
+            ['技術面（系統規則）', '沒有配息與本益比資料時，用支撐、壓力與均線推估，僅供參考。'],
+        ]],
+        ['技術指標（通用定義）', [
+            ['移動平均線 MA', '最近 N 日收盤價的簡單平均：5 日、20 日（月線）、60 日（季線）、120 日、240 日（年線）。'],
+            ['KD 隨機指標 (9,3,3)', 'George Lane 提出。RSV ＝（收盤 − 9 日最低）÷（9 日最高 − 9 日最低）× 100；K ＝ 前日 K × 2/3 ＋ RSV × 1/3，D ＝ 前日 D × 2/3 ＋ K × 1/3，初始值 50（台灣券商慣用算法）。'],
+            ['RSI (14)', 'J. Welles Wilder 提出，採 Wilder 平滑法：RSI ＝ 100 − 100 ÷（1 ＋ 平均漲幅 ÷ 平均跌幅）。'],
+            ['MACD (12,26,9)', 'Gerald Appel 提出。DIF ＝ 12 日 EMA − 26 日 EMA，MACD ＝ DIF 的 9 日 EMA，柱狀體 ＝ DIF − MACD。'],
+            ['布林通道 (20, 2)', 'John Bollinger 提出。中線為 20 日均線，上下軌為中線 ± 2 個標準差。'],
+            ['還原除權息', '把除息、除權造成的價格缺口依比例調回，避免技術指標誤判為大跌。'],
+        ]],
+        ['系統規則（非官方標準，僅供參考）', [
+            ['技術評分', '把均線、KD、RSI、MACD、布林通道、K 線型態等訊號依權重加總，正分偏多、負分偏空。'],
+            ['買賣建議與綜合分數', '結合估價、技術評分、基本面、籌碼與美股連動程度的規則判斷，不構成投資建議。'],
+            ['移動停利', '持有期間最高收盤價往下 15%（可在設定調整）；存股模式下跌破停損不建議認賠賣出。'],
+        ]],
+        ['資料來源', [
+            ['股價、配息、本益比、法人、融資融券、月營收', 'FinMind 開放資料（整理自證交所、櫃買中心、公開資訊觀測站）。'],
+            ['除息預告、ETF 淨值、盤中股價', '臺灣證券交易所、證券櫃檯買賣中心公開資料。'],
+            ['美股指數、備援股價', 'Yahoo Finance。'],
+        ]],
+    ].map(([h, rows]) => `<details class="cd-sec"><summary>${h}</summary><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></details>`).join('')}
+            <p class="wr-desc cd-foot">法規如有修正，以主管機關最新公告為準。</p>
+        </div>
     </div>`;
     /* 排成左右兩欄：左邊放雲端同步、帳號、資料；右邊放股價、提醒、顯示。手機依序排成一欄 */
     { const w = $('#settings-body .wr-settings'); const cards = [...w.children];
-        const ICON = { 雲端同步: 'refresh', 股價資料來源: 'chart', 目標價與賣出提醒: 'target', 帳號: 'wallet', 顯示: 'settings', 資料: 'layers' };
+        const ICON = { 雲端同步: 'refresh', 股價資料來源: 'chart', 目標價與賣出提醒: 'target', 帳號: 'wallet', 顯示: 'settings', 資料: 'layers', 計算方式與依據: 'info' };
         const L = $('<div class="set-col">'.slice(0, 0) || 'body'); /* 佔位，下面建立 */
         const colL = document.createElement('div'), colR = document.createElement('div'); colL.className = colR.className = 'set-col';
         const keyOf2 = (c) => (c.querySelector('.panel-title')?.textContent || '').replace(/（.*$/, '').trim();
-        const order = ['雲端同步', '帳號', '資料', '股價資料來源', '目標價與賣出提醒', '顯示'];
+        const order = ['雲端同步', '帳號', '資料', '股價資料來源', '目標價與賣出提醒', '顯示', '計算方式與依據'];
         cards.sort((a, b) => order.indexOf(keyOf2(a)) - order.indexOf(keyOf2(b))).forEach((c) => {
             const k = keyOf2(c); const t = c.querySelector('.panel-title');
             if (t && ICON[k] && !t.querySelector('.set-ico')) t.insertAdjacentHTML('afterbegin', `<span class="set-ico">${ico(ICON[k])}</span>`);
-            c.style.setProperty('--m-order', ['雲端同步', '股價資料來源', '目標價與賣出提醒', '帳號', '顯示', '資料'].indexOf(k));
+            c.style.setProperty('--m-order', ['雲端同步', '股價資料來源', '目標價與賣出提醒', '帳號', '顯示', '資料', '計算方式與依據'].indexOf(k));
             (['雲端同步', '帳號', '資料'].includes(k) ? colL : colR).appendChild(c);
         });
         void L; w.classList.add('set-2col'); w.append(colL, colR); }
@@ -7328,7 +7386,7 @@ function feeFor(s, shares, price) {
 function taxFor(s, shares, price) {
     if (!s || s.market === 'US' || !shares || !price) return 0;
     if (/^00\d+B$/.test(s.symbol)) return 0; /* 債券 ETF 證交稅停徵 */
-    return Math.floor(shares * price * (isEtf(s) ? Number(db.settings.etfTaxRate) || 0 : Number(db.settings.taxRate) || 0) / 100);
+    return Math.floor(shares * price * sellTaxPct(s) / 100);
 }
 let tfPick = null;
 const txnStock = () => (tfPick ? (tfPick.id ? stockById(tfPick.id) : db.stocks.find((x) => x.market === tfPick.market && x.symbol === tfPick.symbol) || { ...tfPick, id: null }) : null);
@@ -7848,7 +7906,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612132223';
+<script>window.SC_BUILD = '202612132233';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

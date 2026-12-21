@@ -3941,9 +3941,14 @@ async function refreshPrices(list, { silent = false } = {}) {
     else if (!silent) toast(list.length === 1 ? `已更新 ${stockLabel(list[0])} 的股價` : `已更新 ${okN} 檔股價`, 'success');
 }
 /* 台股應該已經有正式收盤資料的最近交易日：平日 15:00 後是今天，否則往前推到上一個平日 */
+/* 休市日（週一到週五之間不交易的日子）。台股依證交所公告，含春節前只辦交割的兩天；美股依紐約證交所。每年底要補下一年 */
+const TW_OFF = new Set(('2026-01-01 2026-02-12 2026-02-13 2026-02-16 2026-02-17 2026-02-18 2026-02-19 2026-02-20 2026-02-27 2026-04-03 2026-04-06 2026-05-01 2026-06-19 2026-09-25 2026-09-28 2026-10-09 2026-10-26 2026-12-25 '
+    + '2027-01-01 2027-02-02 2027-02-03 2027-02-04 2027-02-05 2027-02-08 2027-02-09 2027-02-10 2027-03-01 2027-04-05 2027-04-06 2027-04-30 2027-06-09 2027-09-15 2027-09-28 2027-10-11 2027-10-25 2027-12-24 2027-12-31').split(' '));
+const US_OFF = new Set('2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' '));
+const isTradeDay = (d, off = TW_OFF) => d.getDay() >= 1 && d.getDay() <= 5 && !off.has(fmtD(d));
 function twExpected() {
     const t = twNow(); const m = t.getHours() * 60 + t.getMinutes();
-    if (!(t.getDay() >= 1 && t.getDay() <= 5 && m >= 900)) { do { t.setDate(t.getDate() - 1); } while (t.getDay() === 0 || t.getDay() === 6); }
+    if (!(isTradeDay(t) && m >= 900)) { do { t.setDate(t.getDate() - 1); } while (!isTradeDay(t)); }
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
 const officialLast = (s) => { const c = candlesOf(s) || []; for (let i = c.length - 1; i >= 0; i--) if (!c[i].lv) return c[i].d; return ''; };
@@ -4299,7 +4304,7 @@ function divCalendar() {
     out.forEach((x) => {
         if (x.pay || !(x.cash > 0 || x.pending)) return;
         const lags = (divData[keyOf(x.s)]?.rows || []).filter((r) => r.cash > 0 && r.pd && r.d && r.pd > r.d).map((r) => daysFrom(parseD(r.d), parseD(r.pd))).filter((n) => n > 0 && n < 90).slice(-8).sort((p, q) => p - q);
-        if (lags.length) { let pd = addDays(parseD(x.ex), lags[Math.floor(lags.length / 2)]); while (pd.getDay() === 0 || pd.getDay() === 6) pd = addDays(pd, 1); x.payEst = fmtD(pd); } /* 估到週末就順延到週一 */
+        if (lags.length) { let pd = addDays(parseD(x.ex), lags[Math.floor(lags.length / 2)]); while (!isTradeDay(pd)) pd = addDays(pd, 1); x.payEst = fmtD(pd); } /* 估到週末就順延到週一 */
     });
     return out.sort((a, b) => a.ex.localeCompare(b.ex));
 }
@@ -5222,7 +5227,7 @@ async function fetchFund0(s, force = false, manual = false) {
     /* 五種資料同時抓，不用一個等一個 */
     const jobs = [];
     jobs.push((async () => { try {
-        out.rev = (await finmind('TaiwanStockMonthRevenue', s.symbol, fmtD(addDays(t, -800))))
+        out.rev = (await finmind('TaiwanStockMonthRevenue', s.symbol, fmtD(addDays(t, -1230))))
             .map((x) => ({ y: Number(x.revenue_year), m: Number(x.revenue_month), v: Number(x.revenue) || 0 })).filter((x) => x.y && x.m && x.v > 0)
             .sort((a, b) => a.y - b.y || a.m - b.m);
     } catch (e) { out.err.push('月營收：' + e.message); } })());
@@ -5280,9 +5285,9 @@ async function fetchBasic0(s, old) {
     const Y = new Date().getFullYear(); const out = { at: Date.now(), rev: old?.rev || null, cf: old?.cf || null, cap: old?.cap || null, err: [] };
     await Promise.all([
         (async () => { try {
-            const raw = await finmind('TaiwanStockMonthRevenue', s.symbol, `${Y - 5}-12-01`);
+            const raw = await finmind('TaiwanStockMonthRevenue', s.symbol, `${Y - 6}-12-01`);
             const by = {};
-            raw.forEach((x) => { const y = Number(x.revenue_year), m = Number(x.revenue_month), v = Number(x.revenue) || 0; if (!y || !m || v <= 0 || y < Y - 4) return; (by[y] = by[y] || {})[m] = v; });
+            raw.forEach((x) => { const y = Number(x.revenue_year), m = Number(x.revenue_month), v = Number(x.revenue) || 0; if (!y || !m || v <= 0 || y < Y - 5) return; (by[y] = by[y] || {})[m] = v; });
             out.rev = Object.fromEntries(Object.entries(by).map(([y, ms]) => [y, { v: Object.values(ms).reduce((a, b) => a + b, 0), n: Object.keys(ms).length, last: Math.max(...Object.keys(ms).map(Number)) }]));
         } catch (e) { out.err.push('月營收：' + e.message); } })(),
         (async () => { try {
@@ -5400,7 +5405,7 @@ function fundOf(s) {
         for (let i = d.rev.length - 1; i >= 0; i--) { const r = d.rev[i], p = find(r.y - 1, r.m); if (p && r.v > p.v) streak++; else break; }
         out.rev = { y: L.y, m: L.m, v: L.v, yoy: ly ? (L.v - ly.v) / ly.v * 100 : null, mom: pm ? (L.v - pm.v) / pm.v * 100 : null,
             ytd: lytd.length === ytd.length && lytd.length ? (sum(ytd, (x) => x.v) - sum(lytd, (x) => x.v)) / sum(lytd, (x) => x.v) * 100 : null,
-            streak, last12: d.rev.slice(-12), high: L.v >= Math.max(...d.rev.map((x) => x.v)) };
+            streak, last12: d.rev.slice(-12), high: L.v >= Math.max(...d.rev.slice(-24).map((x) => x.v)) };
     }
     if (d.inst && d.inst.length) {
         const sumN = (n, k) => sum(d.inst.slice(-n), (x) => x[k]);
@@ -5469,7 +5474,7 @@ const ctxCache = new Map();
 /* 應該已經有的最新美股交易日：台北時間減 6 小時再往前一天，遇到週末往前推到週五 */
 function usExpected() {
     const t = new Date(twNow().getTime() - 6 * 3600e3); t.setDate(t.getDate() - 1);
-    while (t.getDay() === 0 || t.getDay() === 6) t.setDate(t.getDate() - 1);
+    while (!isTradeDay(t, US_OFF)) t.setDate(t.getDate() - 1);
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
 /* 大盤法人還沒有最近交易日的資料（盤後約 15:00 公告） */
@@ -5854,9 +5859,9 @@ function macroStripHtml() {
 /* ---------------- 盤中即時報價（證交所，連不上時自動略過） ---------------- */
 const live = {}; let liveAt = 0, liveFailAt = 0, liveErr = '', liveInfo = null;
 const twNow = () => { const d = new Date(); return new Date(d.getTime() + (d.getTimezoneOffset() + 480) * 60000); };
-function marketOpen() { const t = twNow(); const wd = t.getDay(); const m = t.getHours() * 60 + t.getMinutes(); return wd >= 1 && wd <= 5 && m >= 540 && m <= 815; }
+function marketOpen() { const t = twNow(); const m = t.getHours() * 60 + t.getMinutes(); return isTradeDay(t) && m >= 540 && m <= 815; }
 /* 收盤後到 FinMind 補上當天資料之前，也用即時報價的收盤價，股價才不會停在前一天 */
-function afterClose() { const t = twNow(); const wd = t.getDay(); const m = t.getHours() * 60 + t.getMinutes(); return wd >= 1 && wd <= 5 && m > 815; }
+function afterClose() { const t = twNow(); const m = t.getHours() * 60 + t.getMinutes(); return isTradeDay(t) && m > 815; }
 let liveLastTry = 0;
 async function fetchLive(force) {
     if (db.settings.live === false) return;
@@ -5992,7 +5997,11 @@ async function runBacktest(s) {
     const c = adjCandles(s); if (!c || c.length < 200) { toast('至少需要 200 天的股價資料才能回測', 'warning'); return; }
     bt.sid = s.id; bt.running = true; bt.res = null; bt.prog = 0; renderKline();
     const start = Math.max(120, c.length - 480), trail = (Number(db.settings.trailPct) || 15) / 100;
-    const rev = s.market === 'TW' && !isEtf(s) ? (fundData[keyOf(s)]?.rev || []) : [];
+    const hasRev = s.market === 'TW' && !isEtf(s);
+    /* 年增率要用到回測起點再往前約 14 個月的營收；先前存的資料不夠早就補抓 */
+    if (hasRev) { const need = fmtD(addDays(parseD(c[start].d), -425)).slice(0, 7), r0 = fundData[keyOf(s)]?.rev?.[0];
+        if (!r0 || `${r0.y}-${pad(r0.m)}` > need) { try { await fetchFund(s, true); } catch { /* 抓不到就用現有的 */ } } }
+    const rev = hasRev ? (fundData[keyOf(s)]?.rev || []) : [];
     /* 兩套規則同時模擬：A 只看技術面；B 技術面＋當時最新月營收年增為正才買 */
     const mk0 = () => ({ pos: null, cash: 1, peak: 0, trades: [], eq: [], maxEq: 1, mdd: 0 });
     const A = mk0(), B = mk0(); const scs = [], yoys = [];
@@ -8158,7 +8167,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612132330';
+<script>window.SC_BUILD = '202612220724';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

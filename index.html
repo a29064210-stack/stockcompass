@@ -2264,6 +2264,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .bt-sum span{font-size: 0.82rem; color: var(--text-secondary);}
 .bt-sig tr.is-base td{border-top: 1px dashed var(--border-color); color: var(--text-secondary);}
 #bt-panel .bt-kpis{grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));}
+.bt-n{font-size: 0.8rem; margin: 0 0 8px;}
 
 .wr-app .brand-title{display: block;}
 
@@ -5728,7 +5729,7 @@ function allFactors0(s) {
 }
 function compositeOf(s) {
     if (s.market !== 'TW') return null;
-    const k = keyOf(s) + '|' + (basicData[keyOf(s)]?.at || 0) + '|' + (bt.res && bt.res.sid === s.id ? bt.res.to : '') + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + JSON.stringify(tp(s));
+    const k = keyOf(s) + '|' + (basicData[keyOf(s)]?.at || 0) + '|' + (bt.res && bt.res.sid === s.id ? bt.res.to : '') + '|' + (btAll.res?.at || 0) + '|' + (macro.at || 0) + '|' + (fundData[keyOf(s)]?.at || 0) + '|' + ((quote(s) || {}).price || 0) + '|' + (etfNav.at || 0) + '|' + (perData[keyOf(s)]?.at || 0) + '|' + (divData[keyOf(s)]?.at || 0) + '|' + JSON.stringify(tp(s));
     if (ctxCache.has(k)) return ctxCache.get(k);
     const an = analysisOf(s); const adv = advice(s); if (!an || adv.key === 'na') return null;
     const F = allFactors(s); const etf = isEtf(s);
@@ -5752,7 +5753,7 @@ function compositeOf(s) {
     const tw = new Date(Date.now() + 8 * 3600e3); const dow = tw.getUTCDay(), hm2 = tw.getUTCHours() * 60 + tw.getUTCMinutes();
     const openToday = dow >= 1 && dow <= 5 && hm2 < 13 * 60 + 30; /* 台北時間平日收盤前才說「今天」 */
     const shockTxt = U && U.level === 'high' && U.shock < 0 ? `${openToday ? '今天' : '下個交易日'}開盤可能受影響，可以等盤中再決定。` : '';
-    const BB = btBrief(s); const btTxt = BB ? (BB.ok ? '回測顯示技術訊號在這檔有參考價值。' : BB.bad ? '回測顯示技術訊號在這檔不準，技術面請少看。' : '') : '';
+    const BB = btBrief(s); const btTxt = BB ? ({ good: `回測（${BB.who}）顯示技術訊號有參考價值。`, bad: `回測（${BB.who}）顯示技術訊號方向相反，技術面請少看。`, weak: `回測（${BB.who}）看不出技術訊號有明顯作用，技術面僅供輔助。` }[BB.v] || '') : '';
     const concl = `${said}。${adv.summary}${shockTxt}${btTxt}`;
     const out = { sc, adv, an, parts, NAME, F, U, I, M, concl, etf, verdict: adv.text, vcls: sc >= 12 ? 'is-up' : sc <= -12 ? 'is-down' : 'is-flat' };
     ctxCache.set(k, out); return out;
@@ -5993,6 +5994,29 @@ function revYoyAt(rev, d) {
 }
 const BT_FWD = 20; /* 訊號驗證看 20 個交易日（約 1 個月）後的漲跌 */
 const BT_BUCKETS = [['偏多', (v) => v >= 40], ['略偏多', (v) => v >= 15 && v < 40], ['中性', (v) => v > -15 && v < 15], ['略偏空', (v) => v > -40 && v <= -15], ['偏空', (v) => v <= -40]];
+/* 相鄰兩天看的「之後 20 個交易日」幾乎重疊，不能當成獨立樣本：從頭開始每隔 20 個交易日以上才算 1 段 */
+function btIndep(ks) { let n = 0, last = -Infinity; ks.forEach((k) => { if (k - last >= BT_FWD) { n++; last = k; } }); return n; }
+/* 單檔判定：偏多與偏空之後的上漲機率差多少，用獨立段數做比例差檢定（單尾 95%）；任一邊少於 5 段就不判定 */
+function btJudge(scs, fwd) {
+    const idx = scs.map((_, k) => k).filter((k) => fwd[k] != null);
+    const bl = idx.filter((k) => scs[k] >= 15), be = idx.filter((k) => scs[k] <= -15);
+    const up = (a) => (a.length ? a.filter((k) => fwd[k] > 0).length / a.length : null);
+    const nb = btIndep(bl), ne = btIndep(be), bu = up(bl), bd = up(be), n = btIndep(idx);
+    if (nb < 5 || ne < 5) return { v: 'na', nb, ne, n, bu, be: bd };
+    const p = (bu * nb + bd * ne) / (nb + ne), se = Math.sqrt(p * (1 - p) * (1 / nb + 1 / ne)), z = se ? (bu - bd) / se : 0;
+    return { v: z >= 1.645 ? 'good' : z <= -2 ? 'bad' : 'weak', nb, ne, n, bu, be: bd, z };
+}
+/* 合併判定：股票常一起漲跌，檔數多不等於樣本多。只拿「同一天」的偏多與偏空股票相比（大盤漲跌互相抵銷），再把每 20 個交易日併成一段，看各段差距是否穩定（扣除相鄰段的關聯） */
+function btJudgeAll(rows) {
+    const day = {}; rows.forEach((r) => { const g = day[r.d] = day[r.d] || { b: [], e: [] }; if (r.s >= 15) g.b.push(r.f > 0 ? 1 : 0); else if (r.s <= -15) g.e.push(r.f > 0 ? 1 : 0); });
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, seg = {};
+    Object.keys(day).sort().forEach((d, i) => { const g = day[d]; if (g.b.length && g.e.length) { const k = Math.floor(i / BT_FWD); (seg[k] = seg[k] || []).push(avg(g.b) - avg(g.e)); } });
+    const diff = Object.keys(seg).map(Number).sort((a, b) => a - b).map((k) => seg[k]).filter((a) => a.length >= 5).map(avg);
+    const n = diff.length; if (n < 8) return { v: 'na', n };
+    const m = avg(diff), e = diff.map((x) => x - m); const g0 = e.reduce((a, x) => a + x * x, 0) / (n - 1); let g1 = 0; for (let i = 1; i < n; i++) g1 += e[i] * e[i - 1] / (n - 1);
+    const se = Math.sqrt((g0 + 2 * Math.max(0, g1) * 0.5) / n), t = se ? m / se : 0;
+    return { v: t >= 1.8 ? 'good' : t <= -2.2 ? 'bad' : 'weak', n, m, t };
+}
 async function runBacktest(s) {
     const c = adjCandles(s); if (!c || c.length < 200) { toast('至少需要 200 天的股價資料才能回測', 'warning'); return; }
     bt.sid = s.id; bt.running = true; bt.res = null; bt.prog = 0; renderKline();
@@ -6042,15 +6066,56 @@ async function runBacktest(s) {
     const sig = BT_BUCKETS.map(([label, f]) => ({ label, ...stat((k) => f(scs[k])) }));
     const base = stat(() => true);
     const revSig = rB ? [{ label: '月營收年增', ...stat((k) => yoys[k] != null && yoys[k] > 0) }, { label: '月營收年減', ...stat((k) => yoys[k] != null && yoys[k] <= 0) }] : null;
-    bt.res = { sid: s.id, from: c[start].d, to: c[c.length - 1].d, ...rA, B: rB, bh: last / c[start].c - 1, bhMdd, eq, sig, base, revSig,
+    bt.res = { sid: s.id, from: c[start].d, to: c[c.length - 1].d, ...rA, B: rB, bh: last / c[start].c - 1, bhMdd, eq, sig, base, revSig, J: btJudge(scs, fwd),
         inDays: eq.filter((x) => rA.trades.some((t) => x.d >= t.in && (t.out === '持有中' || x.d < t.out))).length / eq.length };
     bt.running = false; renderKline();
     $('#bt-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+const BTALL_KEY = 'sc.btall.v1';
+const btAll = { running: false, prog: 0, txt: '', res: (() => { try { return JSON.parse(localStorage.getItem(BTALL_KEY) || 'null'); } catch { return null; } })() };
+const btAllList = () => db.stocks.filter((s) => s.market === 'TW' && !isEtf(s) && !s.sample && (candlesOf(s) || []).length >= 200);
+async function runBacktestAll() {
+    const seen = new Set(), list = btAllList().filter((s) => !seen.has(s.symbol) && seen.add(s.symbol));
+    if (list.length < 3) { toast('至少要有 3 檔台股個股、各 200 天以上股價才能合併統計', 'warning'); return; }
+    btAll.running = true; btAll.prog = 0; renderKline();
+    const rows = []; let days = 0;
+    try {
+        for (let q = 0; q < list.length; q++) {
+            const c = adjCandles(list[q]); if (!c || c.length < 200) continue; const start = Math.max(120, c.length - 480); days++;
+            for (let i = start; i + BT_FWD < c.length; i++) {
+                if ((i - start) % 20 === 0) { btAll.prog = (q + (i - start) / (c.length - start)) / list.length; btAll.txt = `${q + 1}/${list.length} 檔`;
+                    const el = $('#bt-all-prog'), tx = $('#bt-all-txt'); if (el) el.style.width = (btAll.prog * 100).toFixed(0) + '%'; if (tx) tx.textContent = btAll.txt; await new Promise((r) => setTimeout(r, 0)); }
+                rows.push({ d: c[i].d, s: analyze(c.slice(0, i + 1), 'TW').score, f: c[i + BT_FWD].c / c[i].c - 1 });
+            }
+        }
+        const stat = (a) => (a.length ? { n: a.length, up: a.filter((x) => x.f > 0).length / a.length, avg: a.reduce((t, x) => t + x.f, 0) / a.length } : { n: 0 });
+        const ds = rows.map((r) => r.d).sort();
+        btAll.res = { at: Date.now(), k: days, from: ds[0], to: ds[ds.length - 1], J: btJudgeAll(rows), base: stat(rows),
+            sig: BT_BUCKETS.map(([label, f]) => ({ label, ...stat(rows.filter((r) => f(r.s))) })), bu: stat(rows.filter((r) => r.s >= 15)).up ?? null, be: stat(rows.filter((r) => r.s <= -15)).up ?? null };
+        try { localStorage.setItem(BTALL_KEY, JSON.stringify(btAll.res)); } catch { /* 空間不足時只放記憶體 */ }
+    } catch (e) { toast('合併統計失敗：' + e.message, 'error'); }
+    btAll.running = false; ctxCache.clear(); renderKline();
+}
+const BT_V = { good: ['訊號有參考價值', 'is-up', 'bc-ok'], weak: ['看不出明顯作用', 'is-flat', 'bc-unk'], bad: ['訊號方向相反', 'is-down', 'bc-no'], na: ['樣本太少，無法判斷', 'is-flat', 'bc-unk'] };
+const btRow = (x) => `<tr><td>${esc(x.label)}</td><td class="num">${x.n || '—'}</td><td class="num">${x.n ? nf(x.up * 100, 0) + '%' : '—'}</td><td class="num ${x.n ? upCls(x.avg) : ''}">${x.n ? pct(x.avg * 100, 1) : '—'}</td></tr>`;
+function backtestAllHtml() {
+    const r = btAll.res, n = new Set(btAllList().map((s) => s.symbol)).size;
+    const head = `<div class="panel-header"><span class="panel-title">全部台股個股合併統計</span>
+        <button type="button" class="mini-tool-btn btn-xs" data-action="bt-all" ${btAll.running || bt.running ? 'disabled' : ''}>${btAll.running ? '計算中…' : r ? '重新統計' : '開始統計'}</button></div>`;
+    if (btAll.running) return `<div class="panel-card wr-mt" id="bt-all">${head}<div class="bt-prog"><span id="bt-all-prog" style="width:${(btAll.prog * 100).toFixed(0)}%"></span></div><p class="wr-muted">正在計算 <span id="bt-all-txt">${btAll.txt}</span>，請先不要關閉 App</p></div>`;
+    if (!r) return `<div class="panel-card wr-mt" id="bt-all">${head}${notes('單檔樣本通常太少，把你的台股個股合起來看比較可靠', `目前有 ${n} 檔可以統計（不含 ETF 和美股），至少要 3 檔`)}</div>`;
+    const why = { good: '同一天相比，偏多的股票之後上漲機率穩定高於偏空的', weak: '偏多和偏空之後的差距不穩定，可能只是運氣', bad: '偏多的股票之後反而穩定較差，不要照技術面買賣', na: `只有 ${r.J.n} 段時間能比較，至少要 8 段` }[r.J.v];
+    return `<div class="panel-card wr-mt" id="bt-all">${head}
+        <h4 class="bt-h">${r.k} 檔合併<span class="wr-muted">${ymd(r.from)}–${ymd(r.to)}・可比較 ${r.J.n} 段時間</span></h4>
+        <div class="bt-sum ${BT_V[r.J.v][1]}"><b>${BT_V[r.J.v][0]}</b><span>${why}</span></div>
+        <div class="wr-table-wrap"><table class="wr-table bt-sig"><thead><tr><th>當天技術面</th><th class="num">筆數</th><th class="num">之後上漲機率</th><th class="num">平均漲跌</th></tr></thead><tbody>
+            ${r.sig.map(btRow).join('')}${btRow({ label: '全部（對照）', ...r.base }).replace('<tr>', '<tr class="is-base">')}</tbody></table></div>
+        ${notesFold('怎麼判定、有哪些限制', '<b>比較方式</b>：每 20 個交易日為一段，只拿同一天的偏多與偏空股票相比，避免受大盤漲跌影響', '<b>門檻</b>：至少 8 段，且差距要大到不太像運氣（統計上約 95% 把握）', '<b>檔數不等於樣本數</b>：股票常一起漲跌，所以看的是時間段數', '<b>選股偏誤</b>：只統計你現在清單裡的股票，結果可能偏樂觀', `統計於 ${ymd(new Date(r.at))}，股票或股價更新後可重新統計`)}</div>`;
+}
 function backtestHtml(s) {
     const r = bt.res && bt.res.sid === s.id ? bt.res : null;
     const head = `<div class="panel-header"><span class="panel-title">回測：系統的訊號過去準不準？</span>
-        <button type="button" class="${r ? 'mini-tool-btn' : 'primary-btn'} btn-xs" data-action="bt-run" data-id="${s.id}" ${bt.running ? 'disabled' : ''}>${bt.running ? '計算中…' : r ? '重新回測' : '開始回測'}</button></div>`;
+        <button type="button" class="${r ? 'mini-tool-btn' : 'primary-btn'} btn-xs" data-action="bt-run" data-id="${s.id}" ${bt.running || btAll.running ? 'disabled' : ''}>${bt.running ? '計算中…' : r ? '重新回測' : '開始回測'}</button></div>`;
     if (bt.running && bt.sid === s.id) return `<div class="panel-card" id="bt-panel">${head}<div class="bt-prog"><span id="bt-prog"></span></div><p class="wr-muted">正在逐日模擬，約需幾秒…</p></div>`;
     if (!r) return `<div class="panel-card" id="bt-panel">${head}${notes('用近兩年股價逐日模擬，檢驗三件事：',
         '<b>訊號驗證</b>：技術面評為偏多／偏空之後，20 個交易日內實際漲跌如何',
@@ -6059,17 +6124,13 @@ function backtestHtml(s) {
     const W = 900, H = 160, n = r.eq.length, all = r.eq.flatMap((x) => [x.v, x.bh, ...(r.B ? [x.b] : [])]); const lo = Math.min(...all), hi = Math.max(...all);
     const X = (i) => (i / (n - 1) * (W - 10) + 5).toFixed(1), Y = (v) => (H - 18 - (v - lo) / ((hi - lo) || 1) * (H - 30)).toFixed(1);
     const line = (k) => r.eq.map((x, i) => `${X(i)},${Y(x[k])}`).join(' ');
-    /* 訊號驗證：偏多組 20 日上漲機率要明顯高於整體、偏空組明顯低於整體，才算訊號有用 */
-    const bull = r.sig.filter((x) => /多/.test(x.label) && x.n), bear = r.sig.filter((x) => /空/.test(x.label) && x.n);
-    const avgUp = (arr) => { const N = arr.reduce((a, x) => a + x.n, 0); return N ? arr.reduce((a, x) => a + x.up * x.n, 0) / N : null; };
-    const bu = avgUp(bull), be = avgUp(bear), bs = r.base.up;
-    const sigOk = bu != null && be != null ? (bu - bs >= 0.05 && bs - be >= 0.05 ? 'good' : bu > be ? 'weak' : 'bad') : 'na';
-    const SIG_T = { good: ['訊號有參考價值', 'is-up', '偏多後上漲機率明顯較高、偏空後明顯較低'], weak: ['訊號參考價值有限', 'is-flat', '方向大致對，但差距不到 5 個百分點'], bad: ['訊號在這檔不準', 'is-down', '偏多後的表現沒有比偏空好，建議少看技術面'], na: ['資料不足', 'is-flat', '偏多或偏空的天數太少'] }[sigOk];
-    const row = (x) => `<tr><td>${esc(x.label)}</td><td class="num">${x.n || '—'}</td><td class="num">${x.n ? nf(x.up * 100, 0) + '%' : '—'}</td><td class="num ${x.n ? upCls(x.avg) : ''}">${x.n ? pct(x.avg * 100, 1) : '—'}</td></tr>`;
+    const J = r.J, SIG_T = [...BT_V[J.v].slice(0, 2), { good: '偏多後的上漲機率明顯高於偏空後，差距不太像運氣', weak: '偏多和偏空之後的差距不夠大，可能只是運氣', bad: '偏多後反而明顯較差，這檔不要照技術面買賣', na: '偏多和偏空各要有 5 段獨立樣本，請看下方的合併統計' }[J.v]];
+    const row = btRow;
     const best = [['照技術面規則', r.ret], ...(r.B ? [['技術面＋月營收', r.B.ret]] : []), ['一直持有', r.bh]].sort((a, b) => b[1] - a[1])[0][0];
     return `<div class="panel-card" id="bt-panel">${head}
         <h4 class="bt-h">1. 訊號驗證<span class="wr-muted">${ymd(r.from)}–${ymd(r.to)}・看 ${BT_FWD} 個交易日後</span></h4>
         <div class="bt-sum ${SIG_T[1]}"><b>${SIG_T[0]}</b><span>${SIG_T[2]}</span></div>
+        <p class="wr-muted bt-n">獨立樣本：全部 ${J.n} 段・偏多 ${J.nb} 段・偏空 ${J.ne} 段</p>
         <div class="wr-table-wrap"><table class="wr-table bt-sig"><thead><tr><th>當天技術面</th><th class="num">天數</th><th class="num">之後上漲機率</th><th class="num">平均漲跌</th></tr></thead><tbody>
             ${r.sig.map(row).join('')}<tr class="is-base"><td>所有交易日（對照）</td><td class="num">${r.base.n}</td><td class="num">${r.base.n ? nf(r.base.up * 100, 0) + '%' : '—'}</td><td class="num ${upCls(r.base.avg)}">${r.base.n ? pct(r.base.avg * 100, 1) : '—'}</td></tr>
             ${r.revSig ? r.revSig.map(row).join('') : ''}</tbody></table></div>
@@ -6087,16 +6148,15 @@ function backtestHtml(s) {
             '股價已還原除權息，每次買賣扣 0.4% 成本',
             '只用當天以前看得到的資料，月營收以每月 10 日公布為準',
             '目標價、股利法、法人與新聞沒有足夠歷史資料，不在回測範圍',
-            '過去不代表未來；某一組天數少於 30 天時，數字參考價值有限')}</div>`;
+            '<b>獨立樣本</b>：相鄰兩天看的後續 20 天幾乎重疊，所以每 20 個交易日只算 1 段',
+            '<b>判定門檻</b>：偏多、偏空各至少 5 段，且差距要大到不太像運氣（統計上約 95% 把握）',
+            '測很多檔時，總會有幾檔剛好看起來很準，請以合併統計為主', '過去不代表未來')}</div>`;
 }
-/* 給重點頁和綜合分析用的一句話 */
+/* 給重點頁和綜合分析用的一句話：單檔判得出來用單檔，否則用合併統計（只適用台股個股） */
 function btBrief(s) {
-    const r = bt.res && bt.res.sid === s.id ? bt.res : null; if (!r) return null;
-    const bull = r.sig.filter((x) => /多/.test(x.label) && x.n), bear = r.sig.filter((x) => /空/.test(x.label) && x.n);
-    const N = (a) => a.reduce((t, x) => t + x.n, 0); const up = (a) => N(a) ? a.reduce((t, x) => t + x.up * x.n, 0) / N(a) : null;
-    const bu = up(bull), be = up(bear), bs = r.base.up;
-    if (bu == null || be == null) return null;
-    return { ok: bu - bs >= 0.05 && bs - be >= 0.05, bad: bu <= be, bu, be };
+    const r = bt.res && bt.res.sid === s.id ? bt.res : null, A = s.market === 'TW' && !isEtf(s) ? btAll.res : null;
+    if (r && (r.J.v === 'good' || r.J.v === 'bad' || !A)) return { v: r.J.v, bu: r.J.bu, be: r.J.be, who: '這檔' };
+    return A ? { v: A.J.v, bu: A.bu, be: A.be, who: `${A.k} 檔合併` } : null;
 }
 
 /* ---------------- 存股計畫（每個帳號各自一份）：依比例分配每月預算，達標的股票停買，比例自動交給候補股票 ---------------- */
@@ -7095,7 +7155,7 @@ function renderKline0() {
     const pane = (v, html) => `<div class="k-pane${tab === v ? ' is-on' : ''}" data-pane="${v}" role="tabpanel">${html}</div>`;
     const tabs = `<div class="k-tabs" role="tablist" aria-label="分析內容">${TABS.map(([v, t]) => `<button type="button" role="tab" aria-selected="${tab === v}" class="${tab === v ? 'is-on' : ''}" data-action="k-tab" data-id="${v}">${t}</button>`).join('')}</div>`
         + pane('sum', compositeHtml(s, an) + klineDigestHtml(s, an, pos)) + pane('adv', `<div class="panel-card adv-panel${sb ? ' is-duo' : ''}">${sb}${adviceBoxHtml(s, advice(s))}</div>`)
-        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s) + basicPanelHtml(s)) + pane('bt', backtestHtml(s));
+        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s) + basicPanelHtml(s)) + pane('bt', backtestHtml(s) + backtestAllHtml());
     body.innerHTML = head + hero + chart + tabs;
     if (per === 'i') bindIntraday(s); else bindChart(s, cc, Ic); applyGeometry(body);
     if (per === 'i') { const it = intra[keyOf(s)]; if (!it || (!it.busy && (Date.now() - (it.at || 0) > 60e3 || (it.err === 'nosync' && syncOn())))) fetchIntraday(s, true); }
@@ -7264,7 +7324,7 @@ function klineDigestHtml(s, an, pos) {
     if (BC) { const m = (ok) => (ok === true ? '<b class="bc-ok">✓</b>' : ok === false ? '<b class="bc-no">✗</b>' : '<b class="bc-unk">?</b>');
         rows.push(['基本面檢核', `符合 <b>${BC.pass}/3</b>・營收成長 ${m(BC.rev.ok)}・自由現金流 ${m(BC.fcf.ok)}・市值 ${m(BC.mcap.ok)}`]); }
     const BB = btBrief(s);
-    rows.push(['回測', BB ? `<b class="${BB.ok ? 'bc-ok' : BB.bad ? 'bc-no' : 'bc-unk'}">${BB.ok ? '技術訊號有參考價值' : BB.bad ? '技術訊號在這檔不準' : '技術訊號參考價值有限'}</b>・偏多後上漲機率 ${nf(BB.bu * 100, 0)}%、偏空後 ${nf(BB.be * 100, 0)}%`
+    rows.push(['回測', BB ? `<b class="${BT_V[BB.v][2]}">${BT_V[BB.v][0]}</b>（${BB.who}）${BB.bu != null && BB.be != null ? `・偏多後上漲機率 ${nf(BB.bu * 100, 0)}%、偏空後 ${nf(BB.be * 100, 0)}%` : ''}`
         : `還沒回測<button type="button" class="mini-tool-btn btn-xs dg-bt" data-action="k-tab" data-id="bt">去回測</button>`]);
     if (T.target && price >= T.target) rows.push(['提醒', `<span class="wr-red">已達目標價 ${px(T.target, mk)}</span>`]);
     else if (T.stop && price <= T.stop) rows.push(['提醒', `<span class="wr-red">已跌破停損價 ${px(T.stop, mk)}</span>`]);
@@ -8001,7 +8061,8 @@ const actions = {
         const keep = db.settings; db = normalize(null); db.settings = keep; prices = {}; savePrices(); commit(); toast('已清除所有資料');
     },
     'reload': () => window.location.reload(),
-    'bt-run': (id) => { const s = stockById(id); if (s && !bt.running) runBacktest(s); },
+    'bt-run': (id) => { const s = stockById(id); if (s && !bt.running && !btAll.running) runBacktest(s); },
+    'bt-all': () => { if (!bt.running && !btAll.running) runBacktestAll(); },
     'div-est': async (k) => {
         const [id, ex] = String(k).split('|'); const st = stockById(id); if (!st) return;
         const key = keyOf(st) + '|' + ex; const cur = (db.settings.divEst || {})[key];
@@ -8167,7 +8228,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612220724';
+<script>window.SC_BUILD = '202612220731';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

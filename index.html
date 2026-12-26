@@ -2265,6 +2265,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
 .bt-sig tr.is-base td{border-top: 1px dashed var(--border-color); color: var(--text-secondary);}
 #bt-panel .bt-kpis{grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));}
 .bt-n{font-size: 0.8rem; margin: 0 0 8px;}
+.tw-panel{margin-top: 14px;} .tw-table td:nth-child(3){white-space: nowrap;}
 
 .wr-app .brand-title{display: block;}
 
@@ -2628,7 +2629,7 @@ body{-webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; te
  * 忘記密碼：在 Apps Script 編輯器上方選擇函式「resetPassword」並按「執行」，再用新密碼重新連線。
  */
 
-const CODE_VERSION = 19;
+const CODE_VERSION = 20;
 
 const SHEET_DEF = {
   stocks: {
@@ -2718,6 +2719,10 @@ function handle_(req) {
   if (req.fn === 'daily') {
     if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
     return daily_(req.data || {});
+  }
+  if (req.fn === 'twse') {
+    if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
+    return twse_((req.data && req.data.syms) || [], false);
   }
   if (req.fn === 'macro') {
     if (!stored || hash_(req.key) !== stored) throw new Error('同步密碼不正確');
@@ -3272,6 +3277,68 @@ function exdiv_(syms) {
   return { at: Date.now(), rows: syms && syms.length ? all.filter(function (x) { return want[x.c]; }) : all, n: all.length, log: log };
 }
 function testExdiv() { CacheService.getScriptCache().remove('exdiv_v1'); const r = exdiv_([]); Logger.log(r.log.join('\n')); Logger.log(JSON.stringify(r.rows.slice(0, 8))); }
+
+/* ---------------- 證交所 OpenAPI：每日收盤、本益比／殖利率／股價淨值比、休市日期 ----------------
+   只有上市股票；都是「最新一個交易日」的資料。全部股票壓縮後分段快取 30 分鐘，休市日期快取 6 小時 */
+function rocD_(v) {
+  const t = String(v == null ? '' : v).replace(/[^0-9]/g, '');
+  const y = t.length === 7 ? String(Number(t.slice(0, 3)) + 1911) : t.length === 8 ? t.slice(0, 4) : '';
+  return y ? y + '-' + t.slice(-4, -2) + '-' + t.slice(-2) : '';
+}
+function numT_(v) { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); return /^[-+]?[0-9.]+$/.test(t) ? Number(t) : null; }
+function cachePut_(key, text, sec) {
+  const parts = {}; var n = 0;
+  for (var i = 0; i < text.length; i += 90000) parts[key + '_' + n++] = text.slice(i, i + 90000);
+  parts[key + '_n'] = String(n);
+  try { CacheService.getScriptCache().putAll(parts, sec); } catch (e) { /* 存不進快取就每次重抓 */ }
+}
+function cacheGet_(key) {
+  const c = CacheService.getScriptCache(); const n = Number(c.get(key + '_n')) || 0; if (!n) return null;
+  var t = ''; for (var i = 0; i < n; i++) { const p = c.get(key + '_' + i); if (p == null) return null; t += p; }
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+function twseGet_(key, path, sec, parse, log, force) {
+  const hit = force ? null : cacheGet_(key); if (hit) return hit;
+  const r = fetchText_('https://openapi.twse.com.tw/v1/' + path);
+  if (r.code !== 200) { log.push(path + '：HTTP ' + r.code); return null; }
+  try { const out = parse(JSON.parse(r.text)); if (!out) { log.push(path + '：沒有可用的資料'); return null; } cachePut_(key, JSON.stringify(out), sec); return out; }
+  catch (e) { log.push(path + '：' + e.message); return null; }
+}
+function twsePrices_(list) {
+  const out = {}; var n = 0;
+  list.forEach(function (o) {
+    const c = String(o.Code || '').trim(), d = rocD_(o.Date), p = numT_(o.ClosingPrice), op = numT_(o.OpeningPrice), h = numT_(o.HighestPrice), l = numT_(o.LowestPrice);
+    if (!c || !d || !(p > 0) || !(op > 0) || !(h > 0) || !(l > 0)) return; /* 當天沒有成交的不採用 */
+    out[c] = [d, op, h, l, p, numT_(o.TradeVolume) || 0]; n++;
+  });
+  return n ? out : null;
+}
+function twsePe_(list) {
+  const out = {}; var n = 0;
+  list.forEach(function (o) { const c = String(o.Code || '').trim(), d = rocD_(o.Date); if (!c || !d) return; out[c] = [d, numT_(o.PEratio), numT_(o.DividendYield), numT_(o.PBratio)]; n++; });
+  return n ? out : null;
+}
+/* 日期表裡也有「開始交易日」「最後交易日」，那幾天有開盤，要排除 */
+function twseHol_(list) {
+  const out = {};
+  list.forEach(function (o) { const d = rocD_(o.Date); if (!d || /開始交易|最後交易/.test(String(o.Name || ''))) return; const y = d.slice(0, 4); (out[y] = out[y] || []).push(d); });
+  return Object.keys(out).length ? out : null;
+}
+function twse_(syms, force) {
+  const log = [];
+  const px = twseGet_('twse_px1', 'exchangeReport/STOCK_DAY_ALL', 1800, twsePrices_, log, force) || {};
+  const pe = twseGet_('twse_pe1', 'exchangeReport/BWIBBU_ALL', 1800, twsePe_, log, force) || {};
+  const hol = twseGet_('twse_hol1', 'holidaySchedule/holidaySchedule', 21600, twseHol_, log, force) || {};
+  const rows = {}, pes = {};
+  (syms || []).map(String).slice(0, 300).forEach(function (s) { if (px[s]) rows[s] = px[s]; if (pe[s]) pes[s] = pe[s]; });
+  return { at: Date.now(), n: Object.keys(px).length, rows: rows, pe: pes, hol: hol, log: log };
+}
+function testTwse() {
+  const r = twse_(['2330', '0050'], true);
+  Logger.log('收盤資料 ' + r.n + ' 檔'); Logger.log('2330：' + JSON.stringify(r.rows['2330']) + '　本益比等：' + JSON.stringify(r.pe['2330'])); Logger.log('0050：' + JSON.stringify(r.rows['0050']));
+  Object.keys(r.hol).forEach(function (y) { Logger.log(y + ' 年休市 ' + r.hol[y].length + ' 天：' + r.hol[y].join('、')); });
+  Logger.log(r.log.length ? '錯誤：' + r.log.join('\n') : '全部正常');
+}
 
 /* ---------------- 最新股價快取：手機重開時先顯示，不用等全部重抓 ----------------
    每檔只存最近兩天的日線（[日期, 開, 高, 低, 收, 量]），分段存在指令碼屬性裡 */
@@ -3934,7 +4001,7 @@ async function refreshPrices(list, { silent = false } = {}) {
     const ew = async () => { while (extras.length) await fetchExtras(extras.shift(), !silent); };
     Promise.allSettled([
         ew(), ew(),
-        fetchExDiv(true), fetchMacro(Date.now() - (macro.at || 0) > 3600e3), fetchEtfNav(true),
+        fetchExDiv(true), fetchMacro(Date.now() - (macro.at || 0) > 3600e3), fetchEtfNav(true), fetchTwse(true),
     ]).then(() => { analysisCache.clear(); factCache.clear(); renderAll(); checkNotify(); });
     const okN = list.length - refresh.errors;
     if (refresh.errors && !okN) toast(`股價更新失敗：${fetchErr[keyOf(list[0])] || '無法連線'}。可到「K 線分析」匯入 CSV，或在股票設定裡手動輸入現價`, 'warning');
@@ -3942,15 +4009,35 @@ async function refreshPrices(list, { silent = false } = {}) {
     else if (!silent) toast(list.length === 1 ? `已更新 ${stockLabel(list[0])} 的股價` : `已更新 ${okN} 檔股價`, 'success');
 }
 /* 台股應該已經有正式收盤資料的最近交易日：平日 15:00 後是今天，否則往前推到上一個平日 */
-/* 休市日（週一到週五之間不交易的日子）。台股依證交所公告，含春節前只辦交割的兩天；美股依紐約證交所。每年底要補下一年 */
+/* 休市日（週一到週五之間不交易的日子）。台股依證交所公告，含春節前只辦交割的兩天；之後的年度由證交所 OpenAPI 自動更新（applyHol）。美股依紐約證交所規則推算 */
 const TW_OFF = new Set(('2026-01-01 2026-02-12 2026-02-13 2026-02-16 2026-02-17 2026-02-18 2026-02-19 2026-02-20 2026-02-27 2026-04-03 2026-04-06 2026-05-01 2026-06-19 2026-09-25 2026-09-28 2026-10-09 2026-10-26 2026-12-25 '
     + '2027-01-01 2027-02-02 2027-02-03 2027-02-04 2027-02-05 2027-02-08 2027-02-09 2027-02-10 2027-03-01 2027-04-05 2027-04-06 2027-04-30 2027-06-09 2027-09-15 2027-09-28 2027-10-11 2027-10-25 2027-12-24 2027-12-31').split(' '));
-const US_OFF = new Set('2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' '));
+/* 紐約證交所固定休市規則：遇週六提前到週五、遇週日延到週一；元旦遇週六不補休 */
+function usHolidays(y) {
+    const D = (m, d) => new Date(y, m - 1, d), nth = (m, wd, n) => { const t = D(m, 1); t.setDate(1 + (wd - t.getDay() + 7) % 7 + (n - 1) * 7); return t; };
+    const obs = (t) => { if (t.getDay() === 6) t.setDate(t.getDate() - 1); else if (t.getDay() === 0) t.setDate(t.getDate() + 1); return t; };
+    const lastMon = D(5, 31); lastMon.setDate(31 - (lastMon.getDay() + 6) % 7);
+    /* 復活節（格里曆演算法），前兩天是耶穌受難日 */
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, k = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+    const gf = D(Math.floor(k / 31), k % 31 + 1); gf.setDate(gf.getDate() - 2);
+    const out = [nth(1, 1, 3), nth(2, 1, 3), gf, lastMon, obs(D(6, 19)), obs(D(7, 4)), nth(9, 1, 1), nth(11, 4, 4), obs(D(12, 25))];
+    if (D(1, 1).getDay() !== 6) out.push(obs(D(1, 1)));
+    return out.map(fmtD);
+}
+const US_OFF = new Set([-1, 0, 1].flatMap((n) => usHolidays(new Date().getFullYear() + n)));
 const isTradeDay = (d, off = TW_OFF) => d.getDay() >= 1 && d.getDay() <= 5 && !off.has(fmtD(d));
 function twExpected() {
     const t = twNow(); const m = t.getHours() * 60 + t.getMinutes();
     if (!(isTradeDay(t) && m >= 900)) { do { t.setDate(t.getDate() - 1); } while (!isTradeDay(t)); }
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+}
+/* 證交所公布的休市日：有哪一年就整年換成官方版本；天數不合理時不採用 */
+function applyHol(hol) {
+    Object.entries(hol || {}).forEach(([y, l]) => {
+        if (!/^20\d\d$/.test(y) || !Array.isArray(l) || l.length < 10 || l.length > 45 || !l.every((d) => String(d).startsWith(y + '-'))) { delete hol[y]; return; }
+        [...TW_OFF].forEach((d) => { if (d.startsWith(y)) TW_OFF.delete(d); }); l.forEach((d) => TW_OFF.add(d));
+    });
 }
 const officialLast = (s) => { const c = candlesOf(s) || []; for (let i = c.length - 1; i >= 0; i--) if (!c[i].lv) return c[i].d; return ''; };
 const catchTry = {};
@@ -3967,6 +4054,7 @@ function catchupList() {
 function runCatchup() {
     if (refresh.busy || document.hidden) return;
     const l = catchupList();
+    if (db.stocks.some((s) => s.market === 'TW' && !s.sample && candlesOf(s) && officialLast(s) < twExpected())) fetchTwse().then((ok) => { if (ok) renderAll(); }).catch(() => {});
     if ((usStale() || twMacroStale()) && Date.now() - (macro.at || 0) > 10 * 60e3) fetchMacro().then((ok) => { if (ok) renderAll(); }).catch(() => {});
     if (!l.length) {
         /* 股價都是最新的，但法人資料還沒更新：背景補抓，抓完重畫 */
@@ -4077,6 +4165,61 @@ function perBands(s) {
         per: pers.length >= r.length * 0.7 ? { lo: quant(pers, 0.2), mid: quant(pers, 0.5), hi: quant(pers, 0.8) } : null,
         yld: ylds.length >= r.length * 0.6 ? { hi: quant(ylds, 0.8) / 100, mid: quant(ylds, 0.5) / 100, lo: quant(ylds, 0.2) / 100 } : null,
     };
+}
+/* ---------------- 證交所 OpenAPI（經 Apps Script）：收盤價備援、官方本益比與殖利率、休市日期 ---------------- */
+const TWSE_KEY = 'sc.twse.v1';
+let twse = (() => { try { return JSON.parse(localStorage.getItem(TWSE_KEY) || 'null') || { at: 0 }; } catch { return { at: 0 }; } })();
+let twseErr = '', twseBusy = null;
+applyHol(twse.hol);
+function fetchTwse(force) {
+    if (twseBusy) return twseBusy;
+    if (!syncOn()) return Promise.resolve(false);
+    const age = Date.now() - (twse.at || 0);
+    if (twseErr === 'old' && sync.serverVer != null && sync.serverVer < NEED_GS) return Promise.resolve(false);
+    if (age < (force ? 5 : 30) * 60e3) return Promise.resolve(twseFill() > 0);
+    twseBusy = (async () => {
+        const syms = [...new Set(db.stocks.filter((s) => s.market === 'TW' && !s.sample).map((s) => s.symbol))]; if (!syms.length) return false;
+        try {
+            const x = await rpcTo(syncCfg.url, 'twse', syncCfg.key, { syms });
+            if (!x || (!x.n && !Object.keys(x.hol || {}).length)) { twseErr = '抓不到證交所資料' + (x?.log?.length ? `（${x.log.join('；')}）` : ''); return false; }
+            /* 某一項這次沒抓到時，沿用上次的 */
+            twse = { at: Date.now(), n: x.n || twse.n || 0, rows: x.n ? x.rows || {} : twse.rows || {}, pe: Object.keys(x.pe || {}).length ? x.pe : twse.pe || {}, hol: { ...(twse.hol || {}), ...(x.hol || {}) } };
+            twseErr = ''; applyHol(twse.hol);
+            try { localStorage.setItem(TWSE_KEY, JSON.stringify(twse)); } catch { /* 空間不足時只放記憶體 */ }
+            twseFill(); return true;
+        } catch (e) { twseErr = /不支援/.test(e.message || '') ? 'old' : e.message || '連不上'; return false; }
+    })().finally(() => { twseBusy = null; });
+    return twseBusy;
+}
+/* 主要來源還沒有最新收盤時，用證交所的正式收盤補上。只補緊接著的那一天，避免中間缺資料 */
+function twseFill() {
+    let n = 0;
+    db.stocks.forEach((s) => {
+        if (s.market !== 'TW' || s.sample) return; const x = twse.rows?.[s.symbol], p = prices[keyOf(s)];
+        if (!x || !p || !p.c.length || p.src === '範例' || p.src === 'CSV 匯入') return;
+        const [d, o, h, l, c, v] = x; const last = officialLast(s); if (!last || last >= d) return;
+        const t = parseD(d); do { t.setDate(t.getDate() - 1); } while (!isTradeDay(t)); if (last < fmtD(t)) return;
+        p.c = [...p.c.filter((y) => y.d < d), { d, o, h, l, c, v, tw: 1 }, ...p.c.filter((y) => y.d > d)]; n++;
+        if (d >= twExpected()) delete fetchErr[keyOf(s)];
+    });
+    if (n) { savePrices(); analysisCache.clear(); factCache.clear(); ctxCache.clear(); }
+    return n;
+}
+/* 拿證交所官方數字核對系統用的收盤價與本益比（同一天才比） */
+function twsePanelHtml(s) {
+    if (s.market !== 'TW' || s.sample) return ''; const x = twse.rows?.[s.symbol], e = twse.pe?.[s.symbol]; if (!x && !e) return '';
+    const rows = [];
+    const res = (ours, off, tol) => ours == null ? '<span class="wr-muted">系統沒有同一天的資料</span>' : Math.abs(ours - off) <= tol ? '<b class="bc-ok">✓ 一致</b>' : `<b class="bc-no">✗ 系統是 ${nf(ours, 2)}</b>`;
+    if (x) { const bar = (candlesOf(s) || []).find((y) => y.d === x[0]); rows.push(['收盤價', nf(x[4], 2) + ' 元', bar && bar.tw ? '<span class="wr-muted">由證交所補上</span>' : res(bar ? bar.c : null, x[4], 0.005), x[0]]); }
+    if (e) {
+        const pr = (perData[keyOf(s)]?.rows || []).find((y) => y[0] === e[0]);
+        rows.push(['本益比', e[1] > 0 ? nf(e[1], 2) + ' 倍' : '沒有（近四季虧損）', e[1] > 0 ? res(pr && pr[1] > 0 ? pr[1] : null, e[1], 0.02) : '—', e[0]]);
+        if (e[2] != null) rows.push(['殖利率', nf(e[2], 2) + '%', res(pr ? pr[3] : null, e[2], 0.02), e[0]]);
+        if (e[3] != null) rows.push(['股價淨值比', nf(e[3], 2) + ' 倍', res(pr ? pr[2] : null, e[3], 0.02), e[0]]);
+    }
+    return `<div class="panel-card tw-panel"><div class="panel-header"><span class="panel-title">證交所官方數字核對</span></div>
+        <div class="wr-table-wrap"><table class="wr-table tw-table"><thead><tr><th>項目</th><th class="num">證交所</th><th>和系統比較</th><th>日期</th></tr></thead><tbody>${rows.map((y) => `<tr><td>${y[0]}</td><td class="num">${y[1]}</td><td>${y[2]}</td><td>${md(y[3])}</td></tr>`).join('')}</tbody></table></div>
+        ${notesFold('說明', '來源：證交所 OpenAPI，每個交易日更新，只有上市股票', '只比較同一天的數字；系統的本益比每隔幾天才更新，常會沒有同一天的資料', '證交所的殖利率用最近一年度股利計算，和系統的「近 12 個月」殖利率可能不同')}</div>`;
 }
 /* 證交所／櫃買中心「除權除息預告表」：已公告除息日（含金額待公告的 ETF），比 FinMind 更即時 */
 const EXDIV_KEY = 'sc.exdiv.v1';
@@ -4695,7 +4838,7 @@ const lsSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localSto
 const IN_GAS = !!(window.google && window.google.script && window.google.script.run);
 const syncCfg = { url: IN_GAS ? 'gas' : lsGet(SYNC_URL_KEY) || (isApiUrl(FILE_API) ? FILE_API : ''), key: lsGet(SYNC_PASS_KEY) };
 const syncOn = () => (IN_GAS || isApiUrl(syncCfg.url)) && !!syncCfg.key;
-const NEED_GS = 19;
+const NEED_GS = 20;
 const sync = { serverVer: null, warnedVer: false, state: 'off', last: 0, err: '', busy: false, again: false, timer: null };
 /* 記住上次同步拿到的版本，重新打開 StockCompass 時第一次同步也能走快速路線 */
 try { const v = JSON.parse(localStorage.getItem('sc.sync.ver') || 'null'); if (v && v.ver) { sync.ver = v.ver; sync.cleanHash = v.hash; } } catch { /* 沒有紀錄 */ }
@@ -4855,7 +4998,7 @@ async function syncNow(opts = {}) {
         if (gotQ && applyCloudQuotes(gotQ)) { analysisCache.clear(); ensureAuto(); renderAll(); }
         { const miss = db.stocks.filter((x) => (!candlesOf(x) || prices[keyOf(x)].cloud || candlesOf(x).length < 5) && !fetchErr[keyOf(x)]); if (miss.length && !refresh.busy) setTimeout(() => refreshPrices(miss, { silent: true }), 300); } /* 換電腦或手機第一次載入：自動抓股價 */
         sync.serverVer = Number(res.version) || 1;
-        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 是舊版，即時股價、美股、ETF 折溢價、除息預告等功能無法使用。更新步驟請看「設定 → 雲端同步」', 'warning'); }
+        if (sync.serverVer < NEED_GS && !sync.warnedVer) { sync.warnedVer = true; toast('Google 端的 Code.gs 是舊版，部分功能（例如證交所收盤價備援、自動休市日期）無法使用。更新步驟請看「設定 → 雲端同步」', 'warning'); }
         if (opts.toast) toast(opts.toast, 'success');
     } catch (e) {
         if (!e || !e.quiet) {
@@ -6568,6 +6711,8 @@ function dataStatusHtml() {
         const idd = ids.length ? ids.reduce((a, b) => (a > b ? a : b)) : '';
         rows.push({ name: '個股法人', d: idd ? ymd(idd) : '—', ok: !!idd && idd >= twExp, note: idd ? (idd >= twExp ? '已是最新' : '通常傍晚後才有當天資料，會自動補抓') : '還沒抓到' });
         rows.push({ name: '除息預告', d: exDiv.at ? `${md(new Date(exDiv.at))} ${hm(exDiv.at)}` : '—', ok: !!exDiv.at && Date.now() - exDiv.at < DAY, note: exDiv.at ? ago(exDiv.at) + '更新' : exDivErr === 'nosync' ? '要先設定雲端同步' : '還沒抓到' });
+        if (syncOn()) { const hy = Object.keys(twse.hol || {}).sort(); const pd = Object.values(twse.rows || {}).map((x) => x[0]).sort().pop();
+            rows.push({ name: '證交所官方', d: pd ? ymd(pd) : '—', ok: !!twse.at && !twseErr && Date.now() - twse.at < DAY, note: twseErr === 'old' ? '要更新 Code.gs 才能使用' : twseErr ? twseErr : twse.at ? `收盤價備援、核對用${hy.length ? `；休市日期已更新到 ${hy[hy.length - 1]} 年` : ''}` : '還沒抓到' }); }
         if (tw.some(isEtf)) rows.push({ name: 'ETF 淨值', d: etfNav.at ? `${md(new Date(etfNav.at))} ${hm(etfNav.at)}` : '—', ok: !!etfNav.at && Date.now() - etfNav.at < DAY, note: etfNav.at ? ago(etfNav.at) + '更新' : '還沒抓到' });
     }
     const errS = db.stocks.filter((s) => fetchErr[keyOf(s)]);
@@ -7155,7 +7300,7 @@ function renderKline0() {
     const pane = (v, html) => `<div class="k-pane${tab === v ? ' is-on' : ''}" data-pane="${v}" role="tabpanel">${html}</div>`;
     const tabs = `<div class="k-tabs" role="tablist" aria-label="分析內容">${TABS.map(([v, t]) => `<button type="button" role="tab" aria-selected="${tab === v}" class="${tab === v ? 'is-on' : ''}" data-action="k-tab" data-id="${v}">${t}</button>`).join('')}</div>`
         + pane('sum', compositeHtml(s, an) + klineDigestHtml(s, an, pos)) + pane('adv', `<div class="panel-card adv-panel${sb ? ' is-duo' : ''}">${sb}${adviceBoxHtml(s, advice(s))}</div>`)
-        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s) + basicPanelHtml(s)) + pane('bt', backtestHtml(s) + backtestAllHtml());
+        + pane('tech', analysisHtml(s, an, pos)) + pane('fund', fundPanelHtml(s) + basicPanelHtml(s) + twsePanelHtml(s)) + pane('bt', backtestHtml(s) + backtestAllHtml());
     body.innerHTML = head + hero + chart + tabs;
     if (per === 'i') bindIntraday(s); else bindChart(s, cc, Ic); applyGeometry(body);
     if (per === 'i') { const it = intra[keyOf(s)]; if (!it || (!it.busy && (Date.now() - (it.at || 0) > 60e3 || (it.err === 'nosync' && syncOn())))) fetchIntraday(s, true); }
@@ -7449,6 +7594,7 @@ ${acctSettingsHtml()}
         ]],
         ['資料來源', [
             ['股價、配息、本益比、法人、融資融券、月營收', 'FinMind 開放資料（整理自證交所、櫃買中心、公開資訊觀測站）。'],
+            ['收盤價備援、官方數字核對、休市日期', '證交所 OpenAPI（只有上市股票）。'],
             ['除息預告、ETF 淨值、盤中股價', '臺灣證券交易所、證券櫃檯買賣中心公開資料。'],
             ['美股指數、備援股價', 'Yahoo Finance。'],
         ]],
@@ -7843,6 +7989,7 @@ function refreshDetail0() {
         ${an ? `<div class="an-summary" style="margin-bottom:12px">技術面 <b class="${an.vcls}">${esc(an.verdict)}</b>（${an.score > 0 ? '+' : ''}${an.score}）・${esc(an.trend)}・${an.sig.filter((x) => x.w >= 2).map((x) => esc(x.title)).join('、') || '沒有強烈訊號'}</div>` : ''}
         ${fundPanelHtml(s)}
         ${basicPanelHtml(s)}
+        ${twsePanelHtml(s)}
         <h3 class="wr-sec">交易紀錄 <span class="wr-muted">${pos.tx.length} 筆</span></h3>
         ${pos.tx.length ? `<div class="wr-table-wrap"><table class="wr-table"><thead><tr><th>日期</th>${byAcct.length > 1 ? '<th>帳號</th>' : ''}<th>類別</th><th class="num">股數</th><th class="num">價格／金額</th><th class="num">手續費＋稅</th><th class="num">已實現損益</th><th>備註</th></tr></thead><tbody>
             ${[...pos.tx].reverse().map((t) => `<tr class="is-click" data-action="edit-txn" data-id="${t.id}"><td>${ymd(t.date)}</td>${byAcct.length > 1 ? `<td>${acctTag(acctOf(t))}</td>` : ''}<td><span class="tx-pill ${t.type}">${TX_TEXT[t.type]}</span></td>
@@ -8220,7 +8367,7 @@ setInterval(() => { if (!document.hidden) fetchLive(); }, 60 * 1000);
 setTimeout(fetchStockList, 1200);
 if (db.settings.autoRefresh) { const st = staleList(); if (st.length) setTimeout(() => refreshPrices(st, { silent: true }), 300); }
 /* 開啟時順便更新除權除息預告（3 小時內抓過就不重抓；等第一次同步完成再抓） */
-setTimeout(() => { if (!refresh.busy) Promise.allSettled([fetchExDiv(), fetchMacro(), fetchEtfNav()]).then((r) => { if (r.some((x) => x.value)) { renderAll(); checkNotify(); } }); }, 2500);
+setTimeout(() => { if (!refresh.busy) Promise.allSettled([fetchExDiv(), fetchMacro(), fetchEtfNav(), fetchTwse()]).then((r) => { if (r.some((x) => x.value)) { renderAll(); checkNotify(); } }); }, 2500);
 document.addEventListener('toggle', (e) => { const d = e.target; if (!d || !d.dataset || !d.dataset.pk) return; if (d.open) ui.plOpen.add(d.dataset.pk); else ui.plOpen.delete(d.dataset.pk); }, true);
 setInterval(() => renderPricePill(), 60 * 1000);
 setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
@@ -8228,7 +8375,7 @@ setInterval(runCatchup, 5 * 60 * 1000); setTimeout(runCatchup, 8000);
 document.getElementById('boot-msg')?.remove();
 
 </script>
-<script>window.SC_BUILD = '202612220731';
+<script>window.SC_BUILD = '202612262034';
 /* 安裝成 App：註冊離線快取（有新版時下次開啟自動換新） */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
